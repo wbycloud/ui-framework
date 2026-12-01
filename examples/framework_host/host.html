@@ -9,17 +9,17 @@
 .chat-role { display:none; }
 #ai-chat { gap:24px; }
 #ai-attachments img { width:100px; height:80px; }
-.parameter-label { font-size:13px; color:#44546a; }
-.ai-section { font-size:16px; font-weight:600; padding:6px 0; border-top:1px solid #738095; }
+.parameter-label { font-size:13px; color:#4e6178; }
+.ai-section { font-size:16px; font-weight:600; padding:8px 0; }
 .chrome { background:#ffffff; border:0; }
 .panel-tab { min-width:0; padding:2px 8px; white-space:nowrap; }
-.panel-tab.active { background:#ffffff; color:#0067b8; }
-.splitter { background:#dddddf; border:0; }
-.splitter:hover { background:#0078d4; }
+.panel-tab.active { background:#dce8f6; color:#466c9a; }
+.split-line { background:#d9e2ec; }
+.splitter:hover .split-line { background:#7999bc; }
 #shell { display:flex; flex-direction:column; width:100%; height:100%; }
-#top { height:40px; padding:0; background:#e9e9ec; gap:0; }
+#top { height:40px; padding:0; background:#e8edf3; gap:0; }
 #recent,#tab-more { width:34px; height:40px; padding:0; }
-.compact #recent,.compact #tab-more,.compact #open { width:28px; }
+.compact #recent,.compact #tab-more,.compact #open,.compact #menu { width:28px; }
 .compact #assistant-toggle { width:32px; }
 .compact .window-button { width:36px; }
 .compact #title-space { min-width:12px; }
@@ -27,24 +27,24 @@
 #assistant-toggle { width:40px; height:40px; padding:4px; font-size:12px; }
 #title-space { flex:1; height:40px; min-width:24px; }
 #window-controls { display:flex; flex-direction:row; gap:0; }
-.window-button { width:46px; height:40px; padding:0; border:0; border-radius:0; background:#e9e9ec; }
-.window-button:hover { background:#d7d7dc; }
-.window-button:active { background:#cdced3; }
-#window-close:hover,#window-close:active { background:#c42b1c; color:#ffffff; }
-#menu-row { display:flex; flex-direction:row; height:28px; background:#f7f7f8; }
+.window-button { width:46px; height:40px; padding:0; border:0; border-radius:0; background:#e8edf3; }
+.window-button:hover { background:#dbe4ee; }
+.window-button:active { background:#cddaea; }
+#window-close:hover,#window-close:active { background:#b03e35; color:#ffffff; }
+#menu-row { display:flex; flex-direction:row; height:28px; background:#f0f3f7; }
 #app-menus { flex:1; min-width:0; height:28px; }
 #menu { width:34px; height:28px; padding:2px; }
-#tabs { display:flex; flex-direction:row; gap:0; height:40px; }
-.tab { display:flex; flex-direction:row; gap:0; height:36px; margin-top:4px; border-radius:4px; background:#e9e9ec; }
-.tab-name { height:36px; min-width:0; padding:4px 10px; border:0; border-radius:0; background:#e9e9ec; text-align:left; font-size:12px; }
-.tab-close { width:26px; height:36px; padding:0; border:0; border-radius:2px; background:#e9e9ec; }
-.tab-name:hover,.tab-close:hover { background:#dcdce0; }
-.tab.active,.tab.active .tab-name,.tab.active .tab-close { background:#f7f7f8; color:#242424; }
-.tab.active .tab-close:hover { background:#e3e3e7; }
-.tab-close:active,.tab.active .tab-close:active { background:#cdced3; }
-.tab.closing,.tab.closing .tab-name,.tab.closing .tab-close { background:#e5e5e7; color:#919191; }
+#tabs { display:flex; flex-direction:row; gap:0; height:40px; align-items:center; }
+.tab { display:flex; flex-direction:row; gap:0; height:32px; margin-top:0; border-radius:8px; background:#e8edf3; }
+.tab-name { height:32px; min-width:0; padding:4px 10px; border:0; border-radius:8px; background:#e8edf3; text-align:left; font-size:13px; }
+.tab-close { width:26px; height:32px; padding:0; border:0; border-radius:8px; background:#e8edf3; }
+.tab-name:hover,.tab-close:hover { background:#d8e3ef; }
+.tab.active,.tab.active .tab-name,.tab.active .tab-close { background:#f0f3f7; color:#263142; }
+.tab.active .tab-close:hover { background:#e2eaf3; }
+.tab-close:active,.tab.active .tab-close:active { background:#cddaea; }
+.tab.closing,.tab.closing .tab-name,.tab.closing .tab-close { background:#e3e9ef; color:#626f80; }
 #body { display:flex; flex-direction:row; flex:1; }
-#workspace { flex:1; height:100%; position:relative; overflow:hidden; background:#f7f7f8; }
+#workspace { flex:1; height:100%; position:relative; overflow:hidden; background:#f0f3f7; }
 #empty { flex:1; height:100%; min-width:0; padding:16px; gap:14px; align-items:center; justify-content:center; }
 #empty-title { width:100%; text-align:center; font-size:26px; font-weight:600; color:#263142; }
 #app-chrome { position:absolute; left:0; top:0; width:100%; height:100%; }
@@ -58,57 +58,63 @@
 #popup-detail { max-height:160px; overflow-y:auto; }
 #popup-items { gap:4px; }
 #popup-items button { text-align:left; width:100%; }
-.menu-strip { gap:0; padding:0 4px; border:0; background:#f7f7f8; }
-.app-menu { height:26px; padding:3px 8px; border:0; border-radius:2px; background:#f7f7f8; color:#242424; align-items:center; }
-.app-menu:hover,.app-menu:focus,.app-menu.expanded { background:#e2eaf2; }
-.app-menu:active { background:#d3e2f1; }
-.app-menu:disabled { color:#919191; background:#f7f7f8; }
-.host-tool,.app-tool { border:0; border-radius:4px; background:#e9e9ec; }
+.menu-strip { gap:0; padding:0 4px; border:0; background:#f0f3f7; }
+.app-menu { height:26px; padding:3px 8px; border:0; border-radius:6px; background:#f0f3f7; color:#263142; align-items:center; font-family:"Segoe UI"; font-size:14px; }
+.app-menu:hover,.app-menu:focus,.app-menu.expanded { background:#dce8f6; }
+.app-menu:active { background:#c6d8ee; }
+.app-menu:disabled { color:#626f80; background:#f0f3f7; }
+.host-tool,.app-tool { border:0; border-radius:8px; background:#e8edf3; }
 .app-tool { background:#ffffff; flex:0; }
-.app-tool.active { background:#dcecff; color:#0067b8; }
-.window-button.hovered { background:#d7d7dc; }
-.window-button.pressed { background:#cdced3; }
-.dark .app-tool.active { background:#263e50; color:#60b7ff; }
-.dark .window-button.hovered { background:#383838; }
-.dark .window-button.pressed { background:#454545; }
-.host-tool.active { background:#dcecff; color:#0067b8; }
-.dark .host-tool.active { background:#263e50; color:#60b7ff; }
-.host-tool:hover,.app-tool:hover { background:#dedee2; }
-.host-tool:active,.app-tool:active { background:#cdced3; }
+.app-tool.active { background:#dce8f6; color:#466c9a; }
+.window-button.hovered { background:#dbe4ee; }
+.window-button.pressed { background:#cddaea; }
+.dark .app-tool.active { background:#30465e; color:#89aedd; }
+.dark .window-button.hovered { background:#293646; }
+.dark .window-button.pressed { background:#34465a; }
+.host-tool.active { background:#dce8f6; color:#466c9a; }
+.dark .host-tool.active { background:#30465e; color:#89aedd; }
+.host-tool:hover,.app-tool:hover { background:#e0e8f2; }
+.host-tool:active,.app-tool:active { background:#cddaea; }
 #popup.popup-menu { padding:4px; gap:0; }
 #popup.popup-menu #popup-title,#popup.popup-menu #popup-detail,#popup.popup-menu #popup-actions { display:none; }
 #popup.popup-menu #popup-items { flex:1; gap:0; }
-#popup.popup-menu .popup-menu-row { height:28px; padding:3px 6px; border:0; border-radius:2px; background:#ffffff; }
-#popup.popup-menu .popup-menu-row:hover,#popup.popup-menu .popup-menu-row:focus { background:#e2eaf2; }
-.popup-shortcut { color:#646468; font-size:12px; }
-.dark .chat-message { background:#30363f; }
-.dark .chat-user { background:#1f4058; }
-.dark .chat-role { color:#bac8d8; }
-.dark .chrome,.dark #assistant,.dark #popup { background:#252525; }
-.dark #top,.dark .window-button,.dark .tab-name,.dark .tab-close,.dark .host-tool { background:#181818; color:#d4d4d4; border:0; }
-.dark #menu-row,.dark .tab.active,.dark .tab.active .tab-name,.dark .tab.active .tab-close,.dark .menu-strip,.dark .app-menu,.dark #workspace { background:#202020; color:#ededed; }
-.dark .tab-name:hover,.dark .tab-close:hover,.dark .window-button:hover,.dark .host-tool:hover { background:#383838; }
-.dark .tab-close:active,.dark .window-button:active { background:#454545; }
-.dark .tab.closing,.dark .tab.closing .tab-name,.dark .tab.closing .tab-close { background:#252525; color:#999999; }
-.dark #window-close:hover,.dark #window-close:active { background:#c42b1c; color:#ffffff; }
-.dark .panel-tab.active { background:#202020; color:#60b7ff; }
-.dark .splitter { background:#454545; }
-.dark .splitter:hover { background:#60b7ff; }
-.dark .app-menu:hover,.dark .app-menu:focus,.dark .app-menu.expanded { background:#353535; }
-.dark .app-menu:disabled { background:#202020; color:#999999; }
-.dark .app-tool,.dark #advanced-toggle,.dark #result { background:#2b2b2b; }
-.dark .app-tool:hover { background:#454545; }
-.dark #popup.popup-menu .popup-menu-row { background:#252525; }
-.dark #popup.popup-menu .popup-menu-row:hover,.dark #popup.popup-menu .popup-menu-row:focus { background:#353535; }
-.dark .popup-shortcut { color:#b3b3b7; }
-.dark #empty-title { color:#ededed; }
+#popup.popup-menu .popup-menu-row { height:28px; padding:3px 6px; border:0; border-radius:6px; background:#ffffff; }
+#popup.popup-menu .popup-menu-row:hover,#popup.popup-menu .popup-menu-row:focus { background:#dce8f6; }
+.popup-shortcut { color:#536477; font-size:12px; }
+.dark .chat-user { background:#2b4057; }
+.dark .chrome,.dark #assistant,.dark #popup { background:#1e2732; }
+.dark #top,.dark .window-button,.dark .tab-name,.dark .tab-close,.dark .host-tool { background:#121820; color:#d2dbe5; border:0; }
+.dark #menu-row,.dark .tab.active,.dark .tab.active .tab-name,.dark .tab.active .tab-close,.dark .menu-strip,.dark .app-menu,.dark #workspace { background:#151b24; color:#dee6ee; }
+.dark .tab-name:hover,.dark .tab-close:hover,.dark .window-button:hover,.dark .host-tool:hover { background:#293646; }
+.dark .tab-close:active,.dark .window-button:active { background:#34465a; }
+.dark .tab.closing,.dark .tab.closing .tab-name,.dark .tab.closing .tab-close { background:#1e2732; color:#a1afbe; }
+.dark #window-close:hover,.dark #window-close:active { background:#b03e35; color:#ffffff; }
+.dark .panel-tab.active { background:#151b24; color:#89aedd; }
+.dark .split-line { background:#2c3949; }
+.dark .splitter:hover .split-line { background:#6485aa; }
+.dark .app-menu:hover,.dark .app-menu:focus,.dark .app-menu.expanded { background:#2d3d50; }
+.dark .app-menu:disabled { background:#151b24; color:#a1afbe; }
+.dark .app-tool,.dark #advanced-toggle,.dark #result { background:#1e2732; }
+.dark .app-tool:hover { background:#34465a; }
+.dark #popup.popup-menu .popup-menu-row { background:#1e2732; }
+.dark #popup.popup-menu .popup-menu-row:hover,.dark #popup.popup-menu .popup-menu-row:focus { background:#2d3d50; }
+.dark .popup-shortcut { color:#a7b7c8; }
+.dark #empty-title { color:#dee6ee; }
 
- .studio-mark { background:#30465e; color:#89aedd; }
+
+.studio-mark { background:#dce8f6; color:#466c9a; }
+.dark .studio-mark { background:#30465e; color:#89aedd; }
 #ai-box { height:100%; gap:0; font-family:"Microsoft YaHei UI"; }
 #ai-box button,#ai-box input,#ai-box textarea { font-family:"Microsoft YaHei UI"; }
 #ai-toolbar { height:54px; padding:8px 14px; gap:4px; }
 #ai-main-title { flex:1; min-width:0; padding:0; border:0; font-size:15px; font-weight:600; white-space:nowrap; }
 #ai-toolbar button,#ai-task-overview button { border:0; border-radius:8px; }
+#ai-chat-menu { width:32px; height:32px; font-size:18px; }
+#ai-chat-menu-items { width:150px; margin:0 14px 4px; padding:5px; }
+#ai-chat-menu-items button { text-align:left; padding:6px 10px; }
+#ai-composer-tools #ai-model-propose,#ai-composer-tools #ai-cancel { width:64px; }
+.assistant-message-note { font-size:12px; line-height:18px; color:#43556c; }
+.dark .assistant-message-note { color:#becedf; }
 #ai-daily-content { flex:1; min-height:0; gap:0; }
 #ai-scroll { flex:1; min-height:0; overflow-y:auto; padding:24px; gap:20px; }
 #ai-empty-chat { flex:1; min-height:150px; gap:12px; justify-content:center; align-items:center; }
@@ -149,17 +155,17 @@
  <div id="menu-row"><div id="app-menus"></div></div>
  <main id="body">
   <aside id="assistant" class="column">
-   <div id="ai-box" class="column" style="display:none"><div id="ai-toolbar" class="row"><span id="ai-main-title" class="ai-section">玄枢 · 只读助手</span><button id="ai-history-toggle">记录</button><button id="ai-model-toggle">设置</button><button id="ai-maintenance-toggle" style="display:none">维护</button>
+   <div id="ai-box" class="column" style="display:none"><div id="ai-toolbar" class="row"><span id="ai-main-title" class="ai-section">玄枢 · 只读助手</span><button id="ai-chat-menu" title="聊天选项" aria-label="聊天选项" style="display:none">⋯</button><button id="ai-chat-back" style="display:none">返回聊天</button><button id="ai-history-toggle">记录</button><button id="ai-model-toggle">设置</button><button id="ai-maintenance-toggle" style="display:none">维护</button>
 <!-- UI_HOST_DEV_BEGIN -->
 <button id="ai-developer-toggle">开发诊断</button>
 <!-- UI_HOST_DEV_END -->
-</div><span id="ai-service-failure" style="display:none"></span><div id="ai-daily-content" class="column"><div id="ai-scroll" class="column"><div id="ai-history-panel" class="column" style="display:none"><div id="ai-history-box" class="column" style="display:none">    <textarea id="ai-history" readonly="readonly" style="height:140px"></textarea><div class="row"><button id="ai-history-prev">前段</button><span id="ai-history-page"></span><button id="ai-history-next">后段</button></div>
+</div><div id="ai-chat-menu-row" class="row" style="display:none;justify-content:end"><div id="ai-chat-menu-items" class="column"></div></div><span id="ai-service-failure" style="display:none"></span><div id="ai-daily-content" class="column"><div id="ai-scroll" class="column"><div id="ai-history-panel" class="column" style="display:none"><div id="ai-history-box" class="column" style="display:none">    <textarea id="ai-history" readonly="readonly" style="height:140px"></textarea><div class="row"><button id="ai-history-prev">前段</button><span id="ai-history-page"></span><button id="ai-history-next">后段</button></div>
     <div class="row"><button id="ai-older">消息首页</button><button id="ai-next">下一页</button><button id="ai-runs-refresh">任务记录</button></div><button id="ai-history-include" style="display:none">引用历史消息</button><div id="ai-history-choices" class="column" style="display:none"></div>
 </div><button id="ai-list-toggle">收起任务列表</button><div id="ai-runs" class="column"></div></div><div id="ai-settings-box" class="column" style="display:none"><span id="ai-settings-title" class="ai-section" style="display:none">模型设置</span><div id="ai-settings-description" class="column"><span class="label">当前模型配置（与任务绑定配置分开）</span><span>DeepSeek 官方 Responses · 普通任务逐项确认；配置或打开面板不会联网</span></div>
      <span class="label">模型ID</span><input id="ai-model-name" placeholder="您选定的 DeepSeek 模型ID"/><div class="row"><button id="ai-model-save">保存用户模型配置</button><button id="ai-model-key">原生窗口设置密钥</button></div>
       <span id="ai-model-ready" class="muted" style="display:none"></span><button id="ai-model-diagnostics-toggle" style="display:none">查看诊断</button>
       <div id="ai-model-diagnostics" class="column"><span id="ai-model-state"></span><button id="ai-model-copy">复制脱敏诊断（不授权、不发送）</button><span id="ai-copy-notice"></span></div>
-</div><div id="ai-active-task" class="column"></div><div id="ai-empty-chat" class="column"><span class="glyph studio-mark" style="width:42px;height:42px;padding:9px;border-radius:13px;font-size:20px">&#xE8BD;</span><span id="ai-empty-title" style="width:100%;text-align:center">有什么可以帮你？</span></div><div id="ai-chat" class="column"></div><div id="ai-clarification" class="column" style="display:none"></div><div id="ai-task-overview" class="column" style="display:none"><span id="ai-status-line"></span><div class="row"><button id="ai-task-facts-toggle">详情</button><button id="ai-operation-redraft" title="将原任务文字复制到新草稿" style="display:none">重新生成方案</button><button id="ai-cancel">取消</button></div><span id="ai-cancel-notice"></span></div><div id="ai-question-box" class="column" style="display:none"><div id="ai-question" class="muted"></div><span id="ai-answer-label" class="label">关联问题回复（仅回答当前问题）</span><input id="ai-answer" placeholder="回答关联问题"/><button id="ai-answer-send">回复此问题</button></div><div id="ai-task-facts" class="column" style="display:none"><button id="ai-view-saved-scope" style="display:none">查看发送内容</button><textarea id="ai-task-state" readonly="readonly" style="height:155px"></textarea><div class="row"><button id="ai-task-state-prev">前页</button><span id="ai-task-state-page"></span><button id="ai-task-state-next">后页</button></div><span id="ai-task-title" class="ai-section">当前任务与处理状态</span><span id="ai-current-content"></span><span id="ai-result-label" class="muted">当前任务结果（与新任务草稿分开）</span><textarea id="ai-output" readonly="readonly" style="height:120px"></textarea><div id="ai-output-pages" class="row"><button id="ai-output-prev">前段</button><span id="ai-output-page"></span><button id="ai-output-next">后段</button></div><div id="ai-control-bar" class="column" style="display:none"><button id="ai-takeover">手动接管应用</button><button id="ai-return">交回AI</button><span id="ai-control-state"></span></div><div id="ai-professional-tasks" class="column"></div><button id="ai-evidence-toggle" style="display:none">查看业务结果与依据 ▸</button><div id="ai-evidence-box" class="column" style="display:none"><textarea id="ai-evidence" readonly="readonly" style="height:150px"></textarea><div class="row"><button id="ai-evidence-prev">前页</button><span id="ai-evidence-page"></span><button id="ai-evidence-next">后页</button></div></div></div><div id="ai-message-box" class="column" style="display:none"><span id="ai-message-title"></span><textarea id="ai-message-detail" readonly="readonly" style="height:140px"></textarea><div class="row"><button id="ai-message-detail-prev">前页</button><span id="ai-message-detail-page"></span><button id="ai-message-detail-next">后页</button></div></div><div id="ai-node-undo-box" class="column" style="display:none"><span class="label">撤销范围（新的本地操作）</span><textarea id="ai-node-undo-preview" readonly="readonly" style="height:150px"></textarea><button id="ai-node-undo" disabled="disabled">确认撤销此步骤（新操作）</button></div><div id="ai-draft-range" class="column" style="display:none">     <span class="label">新提案范围草稿（仅下次保存提案使用）</span><span>选择要发送的历史片段（默认不选；可通过上方历史翻页）：</span><div id="ai-model-history" class="column"></div>
+</div><div id="ai-active-task" class="column"></div><div id="ai-empty-chat" class="column"><span class="glyph studio-mark" style="width:42px;height:42px;padding:9px;border-radius:13px;font-size:20px">&#xE8BD;</span><span id="ai-empty-title" style="width:100%;text-align:center">有什么可以帮你？</span></div><div id="ai-chat" class="column"></div><div id="ai-draft-card" class="column" style="display:none"><img id="ai-draft-image"/><span id="ai-draft-status" class="muted"></span><div class="row"><button id="ai-draft-adopt" class="primary">采用草图</button><button id="ai-draft-discard">放弃</button></div></div><div id="ai-clarification" class="column" style="display:none"></div><div id="ai-task-overview" class="column" style="display:none"><span id="ai-status-line"></span><div class="row"><button id="ai-task-facts-toggle">详情</button><button id="ai-operation-repair" style="display:none">查看本地修复</button><button id="ai-operation-redraft" title="将原任务文字复制到新草稿" style="display:none">重新生成方案</button><button id="ai-cancel">取消</button></div><span id="ai-repair-notice" class="muted" style="display:none"></span><span id="ai-cancel-notice"></span></div><div id="ai-question-box" class="column" style="display:none"><div id="ai-question" class="muted"></div><span id="ai-answer-label" class="label">关联问题回复（仅回答当前问题）</span><input id="ai-answer" placeholder="回答关联问题"/><button id="ai-answer-send">回复此问题</button></div><div id="ai-task-facts" class="column" style="display:none"><button id="ai-view-saved-scope" style="display:none">查看发送内容</button><textarea id="ai-task-state" readonly="readonly" style="height:155px"></textarea><div class="row"><button id="ai-task-state-prev">前页</button><span id="ai-task-state-page"></span><button id="ai-task-state-next">后页</button></div><span id="ai-task-title" class="ai-section">当前任务与处理状态</span><span id="ai-current-content"></span><span id="ai-result-label" class="muted">当前任务结果（与新任务草稿分开）</span><textarea id="ai-output" readonly="readonly" style="height:120px"></textarea><div id="ai-output-pages" class="row"><button id="ai-output-prev">前段</button><span id="ai-output-page"></span><button id="ai-output-next">后段</button></div><div id="ai-control-bar" class="column" style="display:none"><button id="ai-takeover">手动接管应用</button><button id="ai-return">交回AI</button><span id="ai-control-state"></span></div><div id="ai-professional-tasks" class="column"></div><button id="ai-evidence-toggle" style="display:none">查看业务结果与依据 ▸</button><div id="ai-evidence-box" class="column" style="display:none"><textarea id="ai-evidence" readonly="readonly" style="height:150px"></textarea><div class="row"><button id="ai-evidence-prev">前页</button><span id="ai-evidence-page"></span><button id="ai-evidence-next">后页</button></div></div></div><div id="ai-message-box" class="column" style="display:none"><span id="ai-message-title"></span><textarea id="ai-message-detail" readonly="readonly" style="height:140px"></textarea><div class="row"><button id="ai-message-detail-prev">前页</button><span id="ai-message-detail-page"></span><button id="ai-message-detail-next">后页</button></div></div><div id="ai-node-undo-box" class="column" style="display:none"><span class="label">撤销范围（新的本地操作）</span><textarea id="ai-node-undo-preview" readonly="readonly" style="height:150px"></textarea><button id="ai-node-undo" disabled="disabled">确认撤销此步骤（新操作）</button></div><div id="ai-draft-range" class="column" style="display:none">     <span class="label">新提案范围草稿（仅下次保存提案使用）</span><span>选择要发送的历史片段（默认不选；可通过上方历史翻页）：</span><div id="ai-model-history" class="column"></div>
      <button id="ai-model-catalog">选择当前应用的只读目标与能力</button><span id="ai-model-target"></span><div id="ai-model-resources" class="column"></div><div id="ai-model-projection" class="column"></div>
 <!-- UI_HOST_DEV_BEGIN -->
      <div id="ai-general-range" class="column" style="display:none"><div id="ai-task-suggestions" class="column"></div><div id="ai-profile-choices" class="column"></div><div id="ai-parameter-cards" class="column"></div><button id="ai-target-add">加入／更新此草稿目标</button><div id="ai-target-drafts" class="column"></div></div>
@@ -173,7 +179,7 @@
      <span class="muted">属于当前查看任务，不随活动标签或草稿改变。epoch为固定绑定的技术标识。</span><textarea id="ai-summary-fixed" readonly="readonly" style="height:120px"></textarea><div class="row"><button id="ai-summary-fixed-prev">前页</button><span id="ai-summary-fixed-page"></span><button id="ai-summary-fixed-next">后页</button></div>
      <span class="label">任务绑定的模型与能力白名单</span><textarea id="ai-summary-policy" readonly="readonly" style="height:110px"></textarea><div class="row"><button id="ai-summary-policy-prev">前页</button><span id="ai-summary-policy-page"></span><button id="ai-summary-policy-next">后页</button></div>
      <span id="ai-detail-title" class="ai-section">完整请求详情</span>
-     <span class="muted">包含实际instructions、tools、输入及所选历史；摘要不能代替完整展示校验。</span>
+     <span id="ai-detail-intro" class="muted">包含实际instructions、tools、输入及所选历史；摘要不能代替完整展示校验。</span>
      <button id="ai-detail-toggle">收起完整请求详情（收起后不可确认）</button>
      <div id="ai-detail-box" class="column"><span id="ai-detail-count"></span><div id="ai-disclosure" class="column"></div></div><span id="ai-display-state"></span>
      <button id="ai-model-confirm" disabled="disabled">确认此任务外发范围（一次）</button>
@@ -235,7 +241,7 @@
 </div>
 <!-- UI_HOST_DEV_END -->
 
-</div></div><div id="ai-composer" class="column"><div id="ai-composer-card" class="column"><span id="ai-input-label" style="display:none">消息输入</span><span id="ai-composer-placeholder" class="muted" style="position:absolute;left:18px;top:18px;width:80%;height:24px;font-size:15px">给玄枢发消息…</span><textarea id="ai-input" title="消息输入" placeholder="给玄枢发消息…"></textarea><div id="ai-attachments" class="column" style="max-height:120px;overflow-y:auto"></div><div id="ai-composer-tools" class="row" style="gap:6px"><button id="ai-operate" style="display:none">代操作</button><button id="ai-draft-range-toggle">高级范围</button><button id="ai-attachment-add" style="display:none">附件</button><button id="ai-attachment-clear" style="display:none">移除附件</button><span id="ai-composer-scope" class="muted"></span><span id="ai-composer-model" class="muted" title="当前草稿使用的模型"></span><button id="ai-model-propose" class="primary">发送消息</button></div></div><span id="ai-error" style="display:none"></span><span id="ai-save-notice" class="muted"></span><button id="ai-save-check" style="display:none">核对保存</button><button id="ai-view-scope" style="display:none">查看本次发送内容</button><span id="ai-composer-hint" class="muted"></span></div></div></div>
+</div></div><div id="ai-composer" class="column"><div id="ai-composer-card" class="column"><span id="ai-draft-version" style="display:none"></span><span id="ai-input-label" style="display:none">消息输入</span><span id="ai-composer-placeholder" class="muted" style="position:absolute;left:18px;top:18px;width:80%;height:24px;font-size:15px">发消息，或粘贴、拖入图片…</span><textarea id="ai-input" title="消息输入" placeholder="发消息，或粘贴、拖入图片…"></textarea><div id="ai-attachments" class="column" style="max-height:120px;overflow-y:auto"></div><div id="ai-composer-tools" class="row" style="gap:6px"><button id="ai-operate" style="display:none">代操作</button><button id="ai-draft-range-toggle">高级范围</button><button id="ai-attachment-add" style="display:none">附件</button><button id="ai-attachment-clear" style="display:none">移除附件</button><span id="ai-composer-scope" class="muted"></span><span id="ai-composer-model" class="muted" title="当前草稿使用的模型"></span><button id="ai-model-propose" class="primary">发送消息</button></div></div><span id="ai-error" style="display:none"></span><span id="ai-save-notice" class="muted"></span><button id="ai-save-check" style="display:none">核对保存</button><button id="ai-view-scope" style="display:none">查看本次发送内容</button><span id="ai-native-scope" class="muted" style="display:none"></span><span id="ai-work-proof" style="display:none"></span><button id="ai-work-toggle" style="display:none"></button><span id="ai-composer-hint" class="muted"></span><button id="ai-go-settings" style="display:none">去设置</button></div></div></div>
 
 <!-- UI_HOST_DEV_BEGIN -->
    <div id="command-diagnostics" class="column">
@@ -302,7 +308,16 @@ function applyLanguage(s){languageTexts=s.texts||{};for(var i=0;i<staticLanguage
  element('ai-send').addEventListener('click',function(){aiSubmit(false)});element('ai-continue').addEventListener('click',function(){aiSubmit(true)});
 
 /* UI_HOST_DEV_END */
- element('ai-cancel').addEventListener('click',function(){var a=model.ai;aiCancelRun=a.selected||'';var operate=a.assistantTask&&a.assistantTask.operation_task&&a.active===aiCancelRun;element('ai-cancel-notice').textContent=operate?'正在停止，等待在途回执和保存。':'取消请求已发起，等待实际状态和保存确认。';send(operate?'ai-takeover':'ai-cancel',{id:aiCancelRun})});
+ element('ai-cancel').addEventListener('click',function(){
+  var a=model.ai,run=a.unified?chatStopRun(a):a.selected;
+  if(!run||(a.unified&&aiCancelRun===run))return;
+  aiCancelRun=run;
+  var task=a.unified?(a.activeAssistant||a.assistantTask):a.assistantTask;
+  var operate=task&&task.operation_task&&a.active===run;
+  if(a.unified){element('ai-cancel').textContent='停止中';element('ai-cancel').disabled=true;}
+  element('ai-cancel-notice').textContent='正在停止，等待保存结果。';
+  send(operate?'ai-takeover':'ai-cancel',{id:run});
+ });
  element('ai-answer-send').addEventListener('click',function(){var r=model.ai.run||{},question=generalQuestion(model.ai);if(question){send('ai-assistant-answer',{id:model.ai.selected,panel:question.node,command:question.question_id,token:aiID(),answer:element('ai-answer').value});return;}send('ai-answer',{id:model.ai.selected||'',command:r.question_id||'',token:aiID(),answer:element('ai-answer').value})});
  element('ai-older').addEventListener('click',function(){send('ai-history',{id:'0',command:'messages'})});element('ai-next').addEventListener('click',function(){send('ai-history',{id:String(model.ai.messages.next||0),command:'messages'})});
  element('ai-runs-refresh').addEventListener('click',function(){send('ai-history',{id:'0',command:'runs'})});
@@ -313,7 +328,23 @@ function applyLanguage(s){languageTexts=s.texts||{};for(var i=0;i<staticLanguage
 
  var realDetails=true,realTechnical=false,realPreview=null,summaryKey='',summaryPreview=null,closeReviewOnTerminal=false;
  var settingsOpen=false,diagnosticsOpen=false,choicesOpen=false,historyOpen=false,listOpen=true,factsOpen=false,runListKey=null,maintenanceOpen=false;
+ var chatMenuOpen=false,chatLayout=false;
+ function showChatPage(page){
+  var a=model.ai;
+  chatMenuOpen=false;historyOpen=page==='records';settingsOpen=page==='settings';maintenanceOpen=page==='maintenance';
+  diagnosticsOpen=maintenanceOpen;
+  if(historyOpen){listOpen=true;showElement('ai-runs',true);}
+  if(maintenanceOpen){paintEdit(a);paintGraph(a);}
+  if(realExpanded)showRange(false);
+  else{paintAssistantPane(a);send('ai-model-display');}
+  paintMaintenance(a);
+ }
+ element('ai-chat-menu').addEventListener('click',function(){chatMenuOpen=!chatMenuOpen;paintAssistantPane(model.ai)});
+ element('ai-chat-back').addEventListener('click',function(){if(realExpanded)showRange(false);else showChatPage('')});
+ element('ai-go-settings').addEventListener('click',function(){showChatPage('settings')});
+ element('ai-work-toggle').addEventListener('click',function(){var id=model.ai.composerWorkCandidate;if(id)send('ai-toggle-adopted-work',{id:id})});
  function showMaintenance(value){
+  if(model.ai.unified){showChatPage(value?'maintenance':'');return;}
   maintenanceOpen=value;diagnosticsOpen=false;
   var a=model.ai;
   if(value){paintEdit(a);paintGraph(a);}
@@ -326,9 +357,12 @@ function applyLanguage(s){languageTexts=s.texts||{};for(var i=0;i<staticLanguage
   closeReviewOnTerminal=!!afterSave;
   if(realExpanded===value)return;
   realExpanded=value;showElement('ai-model-box',value);
-  if(model&&model.ai)paintChatVisibility(model.ai.general);
+  if(model&&model.ai){
+   if(model.ai.unified){chatMenuOpen=false;paintAssistantPane(model.ai);}
+   paintChatVisibility(model.ai.general);
+  }
   if(value)element('ai-model-box').scrollIntoView();
-  send('ai-model-display');
+  send('ai-model-display',{command:value?'inspect':'close'});
  }
  element('ai-range-close').addEventListener('click',function(){showRange(false)});
 
@@ -338,13 +372,14 @@ function applyLanguage(s){languageTexts=s.texts||{};for(var i=0;i<staticLanguage
 
  function showChoices(value,general){if(general&&!generalTechnical())value=false;choicesOpen=value;showElement('ai-draft-range',value);element('ai-draft-range-toggle').textContent=general?(value?'收起范围':'范围'):(value?'收起高级范围':'高级范围');if(value)element('ai-draft-range').scrollIntoView();}
  element('ai-draft-range-toggle').addEventListener('click',function(){showChoices(!choicesOpen,model.ai.general);send('ai-model-display')});
- element('ai-history-toggle').addEventListener('click',function(){historyOpen=!historyOpen;showElement('ai-history-panel',historyOpen);showElement('ai-history-box',historyOpen);if(historyOpen)element('ai-history-panel').scrollIntoView();send('ai-model-display')});
+ element('ai-history-toggle').addEventListener('click',function(){if(model.ai.unified){showChatPage('records');return;}historyOpen=!historyOpen;showElement('ai-history-panel',historyOpen);showElement('ai-history-box',historyOpen);if(historyOpen)element('ai-history-panel').scrollIntoView();send('ai-model-display')});
  element('ai-list-toggle').addEventListener('click',function(){listOpen=!listOpen;element('ai-runs').style.display=listOpen?'flex':'none';element('ai-list-toggle').textContent=listOpen?'收起任务列表':'任务列表 ▸'});
  var realPending=null,realExpanded=false,realHistory={},realCaps={},realFields={},realResource="",realInstance="",realChoices="",realHistoryPage="",realChunks="",realRestored=false;
  function openRange(confirming){showRange(true,confirming);element('ai-summary-policy').scrollIntoView();element('ai-scope-title').scrollIntoView();}
  element('ai-view-scope').addEventListener('click',function(){openRange(model.ai.general)});
  element('ai-view-saved-scope').addEventListener('click',function(){openRange(false)});
- element('ai-detail-toggle').addEventListener('click',function(){realDetails=!realDetails;element('ai-detail-box').style.display=realDetails?'flex':'none';element('ai-detail-toggle').textContent=realDetails?'收起完整请求详情（收起后不可确认）':'展开完整请求详情';send('ai-model-display')});
+ function detailCaption(local){var label=local?'完整方案':'完整请求详情';element('ai-detail-toggle').textContent=realDetails?'收起'+label+'（收起后不可确认）':'展开'+label;}
+ element('ai-detail-toggle').addEventListener('click',function(){realDetails=!realDetails;element('ai-detail-box').style.display=realDetails?'flex':'none';detailCaption(realPreview&&(realPreview.operation_repair||realPreview.repair_source));send('ai-model-display')});
  element('ai-scope-toggle').addEventListener('click',function(){realTechnical=!realTechnical;element('ai-scope-box').style.display=realTechnical?'flex':'none';element('ai-scope-toggle').textContent=realTechnical?'收起技术范围记录（JSON）':'查看技术范围记录（JSON）'});
  function paintAssistantPane(a){
   var separate=a.general,settings=element('ai-settings-box'),available=a.enabled&&(separate||a.phase!==6);
@@ -363,17 +398,40 @@ function applyLanguage(s){languageTexts=s.texts||{};for(var i=0;i<staticLanguage
    showChoices(false,true);
    element('ai-history-choices').appendChild(element('ai-model-history'));
   }
-  var focused=separate&&(settingsOpen||maintenanceOpen);
-  showElement('ai-settings-box',available&&settingsOpen);
+  if(a.unified&&!chatLayout){
+   chatLayout=true;
+   ['ai-history-toggle','ai-model-toggle','ai-maintenance-toggle'].forEach(function(id){element('ai-chat-menu-items').appendChild(element(id))});
+/* UI_HOST_DEV_BEGIN */
+   element('ai-chat-menu-items').appendChild(element('ai-developer-toggle'));
+/* UI_HOST_DEV_END */
+   ['ai-history-panel','ai-model-box'].forEach(function(id){
+    var panel=element(id);element('ai-box').appendChild(panel);
+    panel.style.flex='1';panel.style.minHeight='0';panel.style.overflowY='auto';panel.style.padding='8px 16px 16px';
+   });
+   element('ai-composer-tools').appendChild(element('ai-cancel'));
+   element('ai-scroll').appendChild(element('ai-professional-tasks'));
+   element('ai-maintenance-box').appendChild(element('ai-task-facts'));
+   element('ai-task-facts').appendChild(element('ai-operation-repair'));
+   element('ai-task-facts').appendChild(element('ai-repair-notice'));
+  }
+  var focused=separate&&(settingsOpen||maintenanceOpen||a.unified&&(historyOpen||realExpanded));
+  showElement('ai-settings-box',available&&settingsOpen&&(!a.unified||!realExpanded));
   showElement('ai-daily-content',available&&!focused);
-  showElement('ai-history-toggle',!focused);
   showElement('ai-draft-range-toggle',!separate||generalTechnical());
-  showElement('ai-model-toggle',!separate||!maintenanceOpen);
+  if(a.unified){
+   showElement('ai-chat-menu',!focused);showElement('ai-chat-back',focused);
+   showElement('ai-chat-menu-row',chatMenuOpen&&!focused);
+   showElement('ai-history-panel',available&&historyOpen&&!realExpanded);
+   showElement('ai-history-box',false);
+  }else{
+   showElement('ai-history-toggle',!focused);showElement('ai-model-toggle',!separate||!maintenanceOpen);
+  }
   showElement('ai-model-diagnostics',!separate||maintenanceOpen&&diagnosticsOpen);
   element('ai-model-toggle').textContent=separate&&settingsOpen?'返回聊天':'设置';
   element('ai-model-diagnostics-toggle').textContent=diagnosticsOpen?'收起诊断':'查看诊断';
  }
  element('ai-model-toggle').addEventListener('click',function(){
+  if(model.ai.unified){showChatPage('settings');return;}
   settingsOpen=!settingsOpen;
   var a=model.ai;paintAssistantPane(a);paintMaintenance(a);
   if(settingsOpen&&!a.general)element('ai-settings-box').scrollIntoView();
@@ -381,12 +439,12 @@ function applyLanguage(s){languageTexts=s.texts||{};for(var i=0;i<staticLanguage
  });
  element('ai-model-diagnostics-toggle').addEventListener('click',function(){diagnosticsOpen=!diagnosticsOpen;paintAssistantPane(model.ai);});
  element('ai-model-save').addEventListener('click',function(){send('ai-model-save',{token:aiID(),answer:element('ai-model-name').value})});
- function realSubmit(resume){if(model.ai.general){generalSubmit(resume);return;}if(realPending)return;var token=aiID(),input=element('ai-input').value,m={action:resume?'ai-model-continue':'ai-model-propose',id:realInstance||model.active||'',command:model.ai.selected||'',token:token,answer:input,panel:realResource,params:JSON.stringify({history:JSON.stringify(Object.keys(realHistory).map(function(k){return Number(k)})),projection:JSON.stringify({capabilities:Object.keys(realCaps),fields:Object.keys(realFields)})})};if(aiBytes(input)>16384||aiBytes(JSON.stringify(m))>65536){element('ai-error').textContent='提案超出上限；输入保留';return;}realPending={id:token,input:input};element('ai-model-propose').disabled=true;element('ai-save-notice').textContent='正在保存消息…';ui.postMessage(m)}
+ function realSubmit(resume){if(model.ai.general){if(!model.ai.unified)generalSubmit(resume);return;}if(realPending)return;var token=aiID(),input=element('ai-input').value,m={action:resume?'ai-model-continue':'ai-model-propose',id:realInstance||model.active||'',command:model.ai.selected||'',token:token,answer:input,panel:realResource,params:JSON.stringify({history:JSON.stringify(Object.keys(realHistory).map(function(k){return Number(k)})),projection:JSON.stringify({capabilities:Object.keys(realCaps),fields:Object.keys(realFields)})})};if(aiBytes(input)>16384||aiBytes(JSON.stringify(m))>65536){element('ai-error').textContent='提案超出上限；输入保留';return;}realPending={id:token,input:input};element('ai-model-propose').disabled=true;element('ai-save-notice').textContent='正在保存消息…';ui.postMessage(m)}
  element('ai-model-propose').addEventListener('click',function(){realSubmit(false)});element('ai-model-continue').addEventListener('click',function(){realSubmit(true)});
  /* Key and disclosure confirmation have no page-message authorization handler. */
- function realSaveDraft(){showElement('ai-composer-placeholder',!element('ai-input').value);var d={input:element('ai-input').value,history:realHistory,capabilities:realCaps,fields:realFields,resource:realResource,instance:realInstance,generalTargets:generalTargets,generalProfiles:generalProfiles,generalParameters:generalParameters,draftVersion:draftVersion,operate:dailyOperate};var p=JSON.stringify(d);if(aiBytes(p)<60000)send('ai-model-draft',{params:p})}
- element('ai-input').addEventListener('input',function(){dailyDraftChanged();realSaveDraft()});
- element('ai-input').addEventListener('keydown',function(e){if(model&&model.ai.general&&e.ctrlKey&&e.keyCode===13&&!e.isComposing){e.preventDefault();generalSubmit(false)}});element('ai-composer-placeholder').addEventListener('click',function(){element('ai-input').focus()});
+ function realSaveDraft(){showElement('ai-composer-placeholder',!element('ai-input').value);element('ai-draft-version').textContent=draftVersion;var d={input:element('ai-input').value,history:realHistory,capabilities:realCaps,fields:realFields,resource:realResource,instance:realInstance,generalTargets:generalTargets,generalProfiles:generalProfiles,generalParameters:generalParameters,draftVersion:draftVersion,operate:dailyOperate};var p=JSON.stringify(d);if(aiBytes(p)<60000)send('ai-model-draft',{params:p})}
+ element('ai-input').addEventListener('input',function(){dailyDraftChanged();realSaveDraft();if(model.ai.unified)paintDailySubmission(model.ai)});
+ element('ai-input').addEventListener('keydown',function(e){if(model&&model.ai.general&&!model.ai.unified&&e.ctrlKey&&e.keyCode===13&&!e.isComposing){e.preventDefault();generalSubmit(false)}});element('ai-composer-placeholder').addEventListener('click',function(){element('ai-input').focus()});
  function localChoice(root,id,label,selected,toggle){var b=document.createElement('button');b.id=id;b.textContent=(selected?'✓ ':'□ ')+label;b.addEventListener('click',toggle);root.appendChild(b);return b;}
  element('ai-model-catalog').addEventListener('click',function(){realInstance=model.active||'';realResource='';realCaps={};realFields={};realChoices='';realSaveDraft();send('ai-model-catalog',{id:realInstance,panel:''})});
  element('ai-model-copy').addEventListener('click',function(){send('ai-model-copy')});
@@ -409,7 +467,12 @@ function applyLanguage(s){languageTexts=s.texts||{};for(var i=0;i<staticLanguage
   paintChoices(a);var chunks=a.disclosureChunks||[],sig=JSON.stringify(chunks);if(realChunks!==sig){realChunks=null;realPreview=null;var candidate=summaryParse(chunks.join(''));if(chunks.length&&!candidate)throw Error('Invalid complete request');clear(element('ai-disclosure'));chunks.forEach(function(chunk,i){var t=document.createElement('textarea');t.id='ai-disclosure-'+i;t.readOnly=true;t.value=chunk;t.style.height='135px';element('ai-disclosure').appendChild(t)});element('ai-detail-count').textContent='共 '+chunks.length+' 块，以下按顺序显示，每块可滚动查看全文。';realPreview=candidate;realChunks=sig;}
   paintSummary(a,realPreview);element('ai-view-scope').disabled=!a.selected;
   element('ai-model-confirm').disabled=!realExpanded||!realDetails||!chunks.length||!r.real_provider||r.disclosure_confirmed||r.phase!==3||!r.committed||a.phase!==2||(a.general&&!generalPriceReady(a));
-  element('ai-display-state').textContent=!realDetails?'展开完整请求详情后可确认。':chunks.length?'请核对以上完整请求，再确认发送。':'正在准备完整预览，或原范围已失效。';
+  var local=realPreview&&(realPreview.operation_repair||realPreview.repair_source);
+  element('ai-detail-title').textContent=local?'完整本地方案':'完整请求详情';
+  element('ai-detail-intro').textContent=local?'请核对完整方案。全部步骤在本地执行。':'包含实际instructions、tools、输入及所选历史；摘要不能代替完整展示校验。';
+  detailCaption(local);
+  element('ai-display-state').textContent=realPreview&&realPreview.read_only?'首轮请求内容，仅供查看。':
+    !realDetails?'展开完整详情后可确认。':chunks.length?(local?'请核对以上完整方案后确认。':'请核对以上完整请求，再确认发送。'):'正在准备完整预览，或原范围已失效。';
   pageText('ai-model-scope',JSON.stringify({run_id:r.run_id||r.id,model:r.model_id,input:r.input,targets:r.fixed_targets,binding:r.binding_hash,confirmation_received:r.disclosure_confirmed,confirmation_saved:r.disclosure_saved,request_saved:r.model_request_saved,error:r.error,warning:'仅所选历史及read范围；不授予编辑、审批或图调度权限。'},null,2));
    if(realPending){var saved=a.ack===realPending.id;if(saved){var current=r.client_request_id===realPending.id&&r.committed;if(element('ai-input').value===realPending.input){element('ai-input').value='';realSaveDraft();}realPending=null;element('ai-save-notice').textContent=a.general?'已在本地保存，等待确认。':'已在本地保存。核对发送内容后确认。';if(a.general&&choicesOpen)showChoices(false,true);if(current&&(!a.general||!settingsOpen&&!maintenanceOpen))showRange(true,a.general);}else if(a.error||a.storageError){realPending=null;element('ai-save-notice').textContent='保存未确认，草稿已保留。';}element('ai-model-propose').disabled=!!realPending||!c.ready||c.pending||a.phase!==2;}}
  // Summary is a read-only projection of the selected task and its matching request.
@@ -419,21 +482,28 @@ function applyLanguage(s){languageTexts=s.texts||{};for(var i=0;i<staticLanguage
   if(!matching)r={};
   var scope=summaryParse(r.disclosure||r.stub_plan)||{},projection=summaryParse(scope.projection)||{},history=summaryParse(scope.history),targets=summaryParse(r.fixed_targets||r.targets),p=matching&&preview&&preview.run_id===id&&(preview.binding_hash===r.binding_hash||a.assistantTask&&a.assistantTask.plan_waiting&&preview.binding_hash===a.assistantTask.plan_binding_hash&&(preview.finite_plan||preview.operation_review))?preview:null,req=p&&p.request;
   var phases=['收到（尚未确认保存）','排队','执行中','等待问题回复','只读工具在途','取消请求处理中','取消停滞（仍等待真实退出）','任务终态','恢复记录／需显式继续','存储未确认'],real=scope.request_kind==='deepseek-responses-v1';
-  var phase=phases[r.phase]||'无可用任务状态';if(real&&r.phase===3)phase=r.disclosure_confirmed?'外发确认已接纳；后续状态见保存事实':'等待外发确认';
+  var repair=scope.operation_repair,phase=phases[r.phase]||'无可用任务状态';if(real&&r.phase===3)phase=repair?(r.disclosure_confirmed?'已采用本地方案':'等待采用本地方案'):(r.disclosure_confirmed?'外发确认已接纳；后续状态见保存事实':'等待外发确认');
   var remote={not_sent:'未发送',response_received:'完整响应已收到',remote_processing_unknown:'远端状态未知（取消不证明服务端已停止）'};
   var state='任务：'+(a.selected||'未选择')+'\n来源：'+source+(a.taskQueryId?' · 查询：'+a.taskQueryId:'')+'\n状态：'+phase+(r.outcome?' / '+r.outcome:'');
   if(matching){state+='\n持久化接纳：'+summaryFlag(r,'committed')+' · 外发确认：'+summaryFlag(r,'disclosure_confirmed')+'\n确认保存：'+summaryFlag(r,'disclosure_saved')+' · 模型请求保存：'+summaryFlag(r,'model_request_saved')+'\n终态：'+summaryFlag(r,'terminal')+' · 终态保存：'+(r.terminal===undefined||r.committed===undefined?'未记录':r.terminal&&r.committed?'是':'否')+'\n远端：'+(r.remote_delivery===undefined?'未记录':remote[r.remote_delivery]||r.remote_delivery)+'\n工具调用数（不等于完成）：'+(r.tool_calls===undefined?'未记录':r.tool_calls)+' · 模型轮次：'+(r.model_calls===undefined?'未记录':r.model_calls)+'（不是HTTP计数）';
    if(r.provider_phase===2&&!r.terminal)state+='\n请求路径在途；不代表服务端已处理。';if(r.reply&&!r.terminal)state+='\n已有流式输出（尚非最终保存）。';state+='\n任务错误：'+(r.error|| (r.error_recorded===false?'未记录':'无'));
+   var ledger=a.assistantTask||{};
+   if(ledger.root_run===id&&ledger.request_limit!==undefined){
+    state+='\n请求占用 '+ledger.requests_reserved+' / '+ledger.request_limit;
+    state+='\n已知费用 USD '+(ledger.known_nano_usd/1000000000).toFixed(9)+' · 在途预留 USD '+(ledger.estimated_nano_usd/1000000000).toFixed(9);
+    if(ledger.fee_unknown)state+=' · 部分费用未知';
+   }
   }if(a.queryError)state+='\n读取错误：'+a.queryError;if(a.storageError)state+='\n存储错误：'+a.storageError;if(a.error)state+='\n宿主错误：'+a.error;pageText('ai-task-state',state);element('ai-status-line').textContent=matching?(r.terminal?({completed:'已完成',cancelled:'已取消',failed:'未完成',unknown:'远端结果未知'}[r.outcome]||phase):phase)+' · '+(r.committed?'已保存':'正在确认保存'):'尚未选择任务；在下方填写新任务草稿。';element('ai-current-content').textContent=matching?'任务内容：'+(r.input||'（无输入）').slice(0,180)+((r.input||'').length>180?'…（摘要；全文见任务范围）':''):'';
   var key=JSON.stringify([a.selected,a.taskSource,matching,r.input,r.disclosure,r.stub_plan,r.fixed_targets,r.targets,r.model_id,r.binding_hash]);if(summaryKey===key&&summaryPreview===p&&['ai-summary-input','ai-summary-history','ai-summary-fixed','ai-summary-policy'].every(function(id){return displayPages[id]&&displayPages[id].painted}))return;summaryKey=null;summaryPreview=null;
   var operation=a.assistantTask&&a.assistantTask.operation_task;
-  element('ai-scope-title').textContent=p&&p.operation_review?'核对代操作范围':'本次允许发送的内容';
-  element('ai-summary-note').textContent=p&&p.operation_review?'核对下方允许披露的事实、动作、参数来源和限额。授权后只在当前对象内操作，可随时停止。':operation?'本次发送任务文字和应用的操作约束。读取实际业务值后还需单独核对并授权。':matching?(real?'以下是当前任务的固定范围；未选历史、其他应用内容及业务文件不会自动加入。':'当前任务是本地诊断；没有真实模型外发范围。'):'当前尚无匹配任务快照；草稿不等于已保存任务。';
+  element('ai-scope-title').textContent=repair?(p&&p.operation_review?'核对本地操作':'核对本地修复方案'):p&&p.operation_review?'核对代操作范围':'本次允许发送的内容';
+  element('ai-summary-note').textContent=repair?(p&&p.operation_review?'核对实际读回及将要执行的动作。最多提交一次，沿用原任务剩余期限。':'补上一个右花括号。采用修复后先读回原对象，执行前还需确认。'):p&&p.operation_review?'核对下方允许披露的事实、动作、参数来源和限额。授权后只在当前对象内操作，可随时停止。':operation?'本次发送任务文字和应用的操作约束。读取实际业务值后还需单独核对并授权。':matching?(real?'以下是当前任务的固定范围；未选历史、其他应用内容及业务文件不会自动加入。':'当前任务是本地诊断；没有真实模型外发范围。'):'当前尚无匹配任务快照；草稿不等于已保存任务。';
   pageText('ai-summary-input',matching?r.input||'（无输入）':'暂无匹配任务');
   var histories='未记录历史选择';if(Array.isArray(history)){histories='所选历史序号：'+(history.length?history.join('、'):'无')+'\n';if(!history.length)histories+='未选择任何历史。';else if(req&&Array.isArray(req.input)&&req.input.length>history.length){histories+='以下按实际请求顺序列出所选历史全文：\n';for(var i=0;i<history.length;i++)histories+='片段 '+(i+1)+' · '+req.input[i].role+'\n'+req.input[i].content+'\n';}else histories+='历史全文未随任务快照恢复；通过上方“消息首页／下一页”和消息历史分页查看原序号。不重建或恢复旧外发授权。';}
   pageText('ai-summary-history',matching?histories:'暂无匹配任务');
   var fixed='未记录目标';if(Array.isArray(targets))fixed=targets.length?targets.map(function(t,i){return 'target-'+i+' · 实例：'+t.instance_id+'\n资源：'+t.resource_id+' · revision：'+t.revision+'\n固定权限范围：'+t.scope+'\nhost epoch：'+t.host_epoch+'\nopen epoch：'+t.open_epoch}).join('\n\n'):'无目标（纯文本）';pageText('ai-summary-fixed',matching?fixed:'暂无匹配任务');
   pageText('ai-summary-policy',!matching?'暂无匹配任务':!real?'本地stub诊断；真实模型范围未记录。':'模型：'+(req?req.model:r.model_id||scope.model||'未记录')+'\norigin：https://api.deepseek.com（固定协议）\n配置代次：'+(scope.profile_revision===undefined?'未记录':scope.profile_revision)+'\n允许read能力：'+(Array.isArray(projection.capabilities)?projection.capabilities.join('、')||'无':'未记录')+'\n允许字段：'+(Array.isArray(projection.fields)?projection.fields.join('、')||'无':'未记录')+(scope.assistant_version?'\n有限计划须另行核对和确认。':'\n不授予写入、审批或图调度权限。'));if(scope.assistant_version){var allowed=summaryParse(scope.assistant_scope)||[],policyText=displayPages['ai-summary-policy'].text;for(var i=0;i<allowed.length;i++){var item=allowed[i];policyText+='\n\n实例目标 '+item.target+' / '+item.resource+'\n范围 '+item.scope+'\n允许能力 '+item.capabilities.map(function(c){return c.id}).join('、')+'\n允许字段 '+(item.fields||projection.fields||[]).join('、');}pageText('ai-summary-policy',policyText);}summaryKey=key;summaryPreview=p;
+  if(repair)pageText('ai-summary-policy','本地修复 · 不发送模型请求\n修复前\n'+repair.before+'\n修复后\n'+repair.after);
  }
  var displayPages={};
  function pageText(id,text){var p=displayPages[id];if(!p){p=displayPages[id]={text:'',page:0,painted:false};element(id+'-prev').addEventListener('click',function(){p.painted=false;if(p.page>0)p.page--;paintPage(id)});element(id+'-next').addEventListener('click',function(){p.painted=false;if((p.page+1)*900<p.text.length)p.page++;paintPage(id)})}if(p.text===(text||'')&&p.painted)return;p.painted=false;p.text=text||'';if(p.page*900>=p.text.length)p.page=0;paintPage(id)}
@@ -496,6 +566,7 @@ element('ai-graph-cancel').disabled=!g.run_id||g.terminal;
 
 </script>
 <script>
+ var lastAttachmentRevision=null;
  var generalEvidence=false,generalTargets=[],generalProfiles={},generalParameters={},generalChoicesKey='',generalChatKey='',generalNodesKey='',generalFilesKey='',generalFirst=true,generalUndoNode='',generalChrome=null;
  function generalLocalButton(id,title){var b=document.createElement("button");b.id=id;b.textContent=title;return b;}
  function generalQuestion(a){
@@ -524,11 +595,19 @@ element('ai-graph-cancel').disabled=!g.run_id||g.terminal;
  function operationPlanError(a){
   var r=a.run||{},task=a.assistantTask||{},op=task.operation_task;
   if(!a.general||!r.run_id||r.run_id!==a.selected||r.run_id!==task.root_run||
-     !r.committed||!r.terminal||r.outcome!=='failed'||!op||op.phase!==0||op.attempted!==0||op.committed!==0)return '';
-  if(r.error==='operation_invalid_response')return '模型返回的方案格式有误。本次任务未修改应用内容。';
+     !r.committed||!r.terminal||r.outcome!=='failed'||!op||op.attempted!==0||op.committed!==0)return '';
+  if(r.error==='operation_parameter_invalid')return task.result||'方案参数不符合应用要求。本次任务未修改应用内容。';
+  if(op.phase!==0)return '';
+  if(r.error==='operation_invalid_response')return (op.format_error_byte?'重新生成的方案格式仍有误。':'模型返回的方案格式有误。')+'本次任务未修改应用内容。';
   if(r.error==='operation_proposal_rejected')return '模型返回的方案未通过校验。本次任务未修改应用内容。';
   return '';
  }
+ var repairOpening='';
+ element('ai-operation-repair').addEventListener('click',function(){
+  var a=model.ai,r=a.run||{};
+  if(generalTechnical()||((a.assistantTask||{}).operation_task||{}).visual_preview||r.error!=='operation_invalid_response'||!operationPlanError(a))return;
+  repairOpening=a.selected;send('ai-operation-repair',{id:a.selected});
+ });
  element('ai-operation-redraft').addEventListener('click',function(){
   var a=model.ai,r=a.run||{},input=element('ai-input');
   if(generalTechnical()||dailyWaiting||!r.input||!operationPlanError(a))return;
@@ -574,7 +653,7 @@ element('ai-graph-cancel').disabled=!g.run_id||g.terminal;
  });
  function paintDailySubmission(a){
   var r=a.submission||{},task=a.run||{},showChoice=false;
-  if(!dailyAttempt&&r.id&&r.phase!==2&&r.version===draftVersion){
+  if(!r.native&&!dailyAttempt&&r.id&&r.phase!==2&&r.version===draftVersion){
    dailyAttempt=dailyDraftRequest(r.id,'');dailyAttempt.ticket=r.attempt;
   }
   var match=dailyAttempt&&dailyAttempt.wire.token===r.id&&dailyAttempt.ticket===r.attempt;
@@ -586,8 +665,8 @@ element('ai-graph-cancel').disabled=!g.run_id||g.terminal;
      draftVersion=aiID();realSaveDraft();
     }
     dailyAttempt=null;
-    dailyNotice='已在本地保存，等待确认。';
-    if(task.run_id===r.run&&task.committed&&!task.disclosure_confirmed&&!task.terminal&&!settingsOpen&&!maintenanceOpen)showRange(true,true);
+    dailyNotice=r.native?'':'已在本地保存，等待确认。';
+    if(!r.native&&task.run_id===r.run&&task.committed&&!task.disclosure_confirmed&&!task.terminal&&!settingsOpen&&!maintenanceOpen)showRange(true,true);
    }else if(r.phase===1)dailyNotice=r.message||'正在保存消息…';
    else if(r.phase===3||r.phase===4)dailyNotice=r.message||'消息保存未确认，已保留草稿。';
    else if(r.phase===5){showChoice=!!match&&draftVersion===r.version;dailyNotice='';}
@@ -609,7 +688,10 @@ element('ai-graph-cancel').disabled=!g.run_id||g.terminal;
   var check=(r.phase===1||r.phase===4)&&r.id&&(!dailyAttempt||match);
   showElement('ai-save-check',check);element('ai-save-check').disabled=!!r.checking;
   var config=a.modelConfig||{};
-  element('ai-model-propose').disabled=dailyWaiting||!config.ready||config.pending||a.phase!==2;
+  var visualBusy=a.unified&&a.draftImage&&a.draftImage.check===1&&task.terminal!==true;
+  var visualBlocked=a.unified&&a.draftImage&&task.terminal!==true&&((a.assistantTask||{}).operation_task||{}).visual_error;
+  element('ai-model-propose').disabled=dailyWaiting||visualBusy||!!visualBlocked||!config.ready||config.pending||a.phase!==2||
+   a.unified&&!element('ai-input').value.trim();
   element('ai-attachment-add').disabled=dailyWaiting;element('ai-attachment-clear').disabled=dailyWaiting;
   element('ai-operation-redraft').disabled=dailyWaiting;
   element('ai-operate').disabled=dailyWaiting;element('ai-operate').textContent=dailyOperate?'代操作已选':'代操作';
@@ -729,23 +811,108 @@ element('ai-graph-cancel').disabled=!g.run_id||g.terminal;
     paragraph.textContent=value.replace(/\*\*([^*\n]+)\*\*/g,'$1').replace(/`([^`\n]+)`/g,'$1').replace(/^[-*] /gm,'• ');
    }
   }
-  if(attachments)for(var i=0;i<attachments.length;i++){var file=document.createElement('span');file.className='muted';file.textContent='附件 · '+attachments[i].name+' · '+attachments[i].bytes+'字节'+(attachments[i].local_only?' · 本地图片，未进入模型':'');message.appendChild(file);}
+  if(attachments)for(var i=0;i<attachments.length;i++){var file=document.createElement('span');file.className='muted';file.textContent='附件 · '+attachments[i].name+(attachments[i].local_only?' · 本地预览':'');message.appendChild(file);}
   if(text.length>1200){var more=document.createElement('button');more.textContent='查看消息全文';more.addEventListener('click',function(){element('ai-message-box').style.display='flex';element('ai-message-title').textContent=who.textContent+' · 消息全文';pageText('ai-message-detail',text)});message.appendChild(more);}
-
+  return message;
  }
  function paintChatVisibility(general){
   var visible=!general||!realExpanded,hasMessages=element('ai-chat').children.length>0;
   showElement('ai-empty-chat',visible&&!hasMessages);showElement('ai-chat',visible&&hasMessages);
  }
+ function chatStopRun(a){
+  var r=a.run||{},task=a.activeAssistant||a.assistantTask||{};
+  if(!a.active||a.active===r.run_id&&r.terminal)return '';
+  if(a.active===r.run_id&&a.draftImage&&task.plan_waiting)return '';
+  return a.active;
+ }
+ function chatMessageNote(a){
+  var r=a.run||{},task=a.assistantTask||{},op=task.operation_task;
+  if(!r.run_id||r.run_id!==a.selected)return '';
+  if(!r.terminal){
+   if(aiCancelRun===r.run_id)return '正在停止，等待保存结果。';
+   if(task.plan_waiting&&!a.draftImage)return '等待你核对并确认修改。';
+   if(a.active===r.run_id&&!task.plan_waiting)return op&&op.format_error_byte&&op.phase===0?
+    '方案格式有误，正在重新生成一次…':'正在处理…';
+   return '';
+  }
+  if(r.outcome==='completed')return '';
+  if(op&&op.question)return op.question;
+  var note=operationPlanError(a);
+  if(note)return note;
+  var error=task.error||r.error,delivery=r.remote_delivery;
+  var reasons={operation_preflight_blocked:(task.result||r.reply||'应用尚未就绪。').split('\n')[0],
+   batch_target_changed:'应用对象已变化。',operation_target_changed:'应用对象已变化。',
+   operation_model_changed:'模型配置已变化。',target_or_profile_changed:'应用对象或模型配置已变化。',
+   operation_deadline:'本次任务已过期。',disclosure_expired:'本次任务已过期。',
+   assistant_request_limit:'本次请求额度已用完。',operation_billing_unavailable:'费用无法核对。',
+   assistant_usage_unknown:'费用无法核对。',operation_step_unconfirmed:'应用未确认本次修改。'};
+  return (r.outcome==='cancelled'?'已停止。':reasons[error]||'任务未完成。')+
+   (delivery==='remote_processing_unknown'?'远端结果未能确认。':delivery==='not_sent'?'当前请求未发送。':'')+
+   (op&&op.attempted===0?'画布或文档未修改。':op&&op.attempted>op.verified?'请核对应用中的实际结果。':'');
+ }
  function paintConversation(a){
-  var task=a.assistantTask||{},messages=a.messages.items||[],key=JSON.stringify([messages,task.root_run,task.result,task.attachments]);
+  var task=a.assistantTask||{},r=a.run||{},messages=a.messages.items||[],note=a.unified?chatMessageNote(a):'';
+  var partial=a.unified&&task.text_only&&!r.terminal?r.reply||'':'';
+  var adjustment=a.unified&&(task.operation_task||{}).latest_adjustment||'';
+  var key=JSON.stringify([messages,task.root_run,task.result,task.attachments,a.unified,r.run_id,note,partial,adjustment]);
   if(generalChatKey!==key){
-   generalChatKey='';var chat=element('ai-chat');clear(chat);var files=summaryParse(task.attachments)||[];
-   for(var i=0;i<messages.length;i++){var m=messages[i];if(!m.content)continue;generalMessage(chat,'ai-message-'+m.sequence,m.role,m.content,m.role==='user'&&m.content===(a.run||{}).input?files:null);}
-   if(task.result&&(!messages.length||messages[messages.length-1].content!==task.result))generalMessage(chat,'ai-message-current','assistant',task.result,null);
+   generalChatKey='';var chat=element('ai-chat'),redraft=element('ai-operation-redraft'),selected=null;
+   if(a.unified)element('ai-task-overview').appendChild(redraft);
+   clear(chat);var files=summaryParse(task.attachments)||[];
+   for(var i=0;i<messages.length;i++){
+    var m=messages[i];if(!m.content)continue;
+    if(m.role==='assistant'&&m.run_id===r.run_id){
+     if(adjustment){selected=generalMessage(chat,'ai-current-adjustment','user',adjustment,null);adjustment='';}
+     if(a.unified&&r.terminal&&note)continue;
+    }
+    var current=m.role==='user'&&m.run_id===r.run_id;
+    var body=generalMessage(chat,'ai-message-'+m.sequence,m.role,m.content,current?files:null);
+    if(current)selected=body;
+   }
+   if(adjustment)selected=generalMessage(chat,'ai-current-adjustment','user',adjustment,null);
+   if(note){
+    if(!selected&&r.input)selected=generalMessage(chat,'ai-current-user','user',r.input,files);
+    if(selected){
+     var status=document.createElement('span');status.id='ai-current-message-status';status.className='assistant-message-note';
+     status.textContent=note;selected.appendChild(status);
+     if(operationPlanError(a))selected.appendChild(redraft);
+    }
+   }
+   var reply=partial||(!a.unified||!r.terminal||r.outcome==='completed'?task.result:'');
+   if(reply&&(!messages.length||messages[messages.length-1].content!==reply))generalMessage(chat,'ai-message-current','assistant',reply,null);
    generalChatKey=key;
   }
   paintChatVisibility(a.general);
+ }
+ element('ai-draft-discard').addEventListener('click',function(){
+  if(model.ai.draftImage)send('ai-discard-draft',{id:model.ai.selected,token:model.ai.draftImage.generation});
+ });
+ var visualDraftKey='';
+ function paintVisualDraft(a){
+  var draft=a.draftImage,task=a.assistantTask||{},op=task.operation_task||{},r=a.run||{};
+  var visible=!!draft&&!settingsOpen&&!maintenanceOpen;
+  showElement('ai-draft-card',visible);
+  if(!draft){visualDraftKey='';return;}
+  var image=element('ai-draft-image'),key=draft.id+'-'+draft.generation;
+  if(key!==visualDraftKey){
+   var scale=Math.min(1,280/draft.width,205/draft.height);
+   image.style.width=Math.max(1,Math.round(draft.width*scale))+'px';
+   image.style.height=Math.max(1,Math.round(draft.height*scale))+'px';
+   image.src=draft.id;visualDraftKey=key;
+  }
+  element('ai-draft-status').textContent='草图第 '+draft.generation+' 版 · '+
+     (draft.check===1?'正在检查图像':draft.check===2?'图像检查已完成':'图像检查未完成')+
+     (op.question?'。'+op.question:op.visual_note?'。'+op.visual_note:'');
+  showElement('ai-draft-adopt',!r.terminal);
+  element('ai-draft-adopt').disabled=!!r.terminal||!task.plan_waiting||draft.check===1;
+  element('ai-draft-discard').disabled=!!op.granted;
+ }
+ var revealedRevision='';
+ function revealRevisionReview(a){
+  var draft=a.draftImage,task=a.assistantTask||{},op=task.operation_task||{},r=a.run||{};
+  if(!op.adopted_source_run||!draft||!task.plan_waiting||r.terminal||draft.check===1||settingsOpen||maintenanceOpen)return;
+  var key=a.selected+':'+draft.generation;
+  if(key!==revealedRevision){revealedRevision=key;element('ai-draft-card').scrollIntoView();}
  }
  function paintGeneral(a){
   if(generalChrome!==a.general){generalChrome=a.general;element('ai-control-bar').style.display=a.general?'flex':'none';
@@ -754,6 +921,7 @@ element('ai-graph-cancel').disabled=!g.run_id||g.terminal;
 /* UI_HOST_DEV_END */
   }
   if(!a.general)return;
+  paintVisualDraft(a);
   ['ai-result-label','ai-output','ai-output-pages'].forEach(function(id){element(id).style.display='none'});
   element('ai-main-title').textContent='玄枢 · 应用助手';element('ai-model-catalog').textContent='选择当前应用的目标与能力';
   if(generalFirst){generalFirst=false;listOpen=false;element('ai-runs').style.display='none';element('ai-list-toggle').textContent='任务列表 ▸';}
@@ -767,32 +935,37 @@ element('ai-graph-cancel').disabled=!g.run_id||g.terminal;
   element('ai-evidence-toggle').style.display=operation||(task.nodes||[]).length?'flex':'none';pageText('ai-evidence',JSON.stringify(operation||{root:task.root_run,nodes:task.nodes||[]},null,2));
   var undo=null;for(var i=0;i<(task.nodes||[]).length;i++)if(task.nodes[i].node===a.undoNode)undo=task.nodes[i];
   element('ai-node-undo-box').style.display=undo?'flex':'none';var undoText=undo?undo.undo_preview||'撤销处理中或已结束，详见业务结果与依据。':'';if(element('ai-node-undo-preview').value!==undoText)element('ai-node-undo-preview').value=undoText;element('ai-node-undo').disabled=!undo||!undo.undo_preview;if(generalUndoNode!==a.undoNode){generalUndoNode=a.undoNode||'';if(undo)element('ai-node-undo-preview').scrollIntoView()}
-  var nodeKey=JSON.stringify(task.nodes||[]);
+  var nodeKey=JSON.stringify([a.unified,r.terminal,a.selected,task.nodes||[]]);
   if(generalNodesKey!==nodeKey){generalNodesKey='';var nodes=element('ai-professional-tasks');clear(nodes);
-   (task.nodes||[]).forEach(function(node){var title=document.createElement('span');title.className='label';title.textContent=node.outcome==='completed'?'步骤已完成':node.outcome?'步骤未完成':'正在处理应用步骤';nodes.appendChild(title);if(node.summary){var text=document.createElement('span');text.textContent=node.summary;nodes.appendChild(text)}if(node.undo_preview)nodes.appendChild(button('ai-undo-view-'+node.node,'查看此步骤的撤销范围','ai-undo-view',{id:a.selected,panel:node.node}));});generalNodesKey=nodeKey;
+    (task.nodes||[]).forEach(function(node){
+     if(!a.unified){var title=document.createElement('span');title.className='label';title.textContent=node.outcome==='completed'?'步骤已完成':node.outcome?'步骤未完成':'正在处理应用步骤';nodes.appendChild(title);if(node.summary){var text=document.createElement('span');text.textContent=node.summary;nodes.appendChild(text);}}
+     if(node.undo_preview&&(!a.unified||r.terminal))nodes.appendChild(button('ai-undo-view-'+node.node,a.unified?'撤销这次修改':'查看此步骤的撤销范围','ai-undo-view',{id:a.selected,panel:node.node}));
+    });generalNodesKey=nodeKey;
   }
   var question=generalQuestion(a);
   if(question){element('ai-question').textContent=question.question;['ai-answer-label','ai-answer','ai-answer-send'].forEach(function(id){element(id).style.display='flex'});element('ai-answer-send').disabled=false;}
-  var filesKey=JSON.stringify(a.draftAttachments||[]);
+  if(a.attachmentRevision!==lastAttachmentRevision){if(lastAttachmentRevision!==null){dailyDraftChanged();realSaveDraft();}lastAttachmentRevision=a.attachmentRevision;}
+  var filesKey=JSON.stringify([!!a.unified,a.draftAttachments||[]]);
   if(generalFilesKey!==filesKey){generalFilesKey='';var area=element('ai-attachments');clear(area);
-   (a.draftAttachments||[]).forEach(function(file){var title=document.createElement('span');title.textContent=file.name+' · '+file.bytes+'字节'+(file.localOnly?' · 仅本地预览，不发送图片':' · 选中后进入任务快照');area.appendChild(title);if(file.image&&file.image!=='0'){var image=document.createElement('img');image.src=file.image;area.appendChild(image)}});generalFilesKey=filesKey;
+    (a.draftAttachments||[]).forEach(function(file,i){var title=document.createElement('span');title.id='ai-attachment-label-'+i;title.textContent=a.unified?'附件 · '+file.name:file.name+' · '+file.bytes+'字节'+(file.localOnly?' · 仅本地预览，不发送图片':' · 选中后进入任务快照');area.appendChild(title);if(!a.unified&&file.image&&file.image!=='0'){var image=document.createElement('img');image.src=file.image;area.appendChild(image)}});generalFilesKey=filesKey;
   }
   if(task.plan_waiting){
    element('ai-status-line').textContent='请核对并确认接下来的操作。';
-   element('ai-model-confirm').textContent=operation?'授权本次代操作':'确认执行这些步骤';
+   element('ai-model-confirm').textContent=operation&&operation.repair_source?'确认执行本地操作':operation?'授权本次代操作':'确认执行这些步骤';
    element('ai-model-confirm').disabled=!realExpanded||!realDetails||!(a.disclosureChunks||[]).length||a.phase!==2||!generalPriceReady(a);
-  }else element('ai-model-confirm').textContent='确认发送';
+  }else element('ai-model-confirm').textContent=operation&&operation.repair_source?'采用修复并核对操作':'确认发送';
   if(task.root_run)pageText('ai-output',task.result||task.error||(task.plan_waiting?'请核对有限计划与完整请求详情。':'正在处理当前任务；实际步骤见上方专业子任务。'));
   if(task.root_run&&!r.terminal&&!task.plan_waiting){
    if(r.phase===4)element('ai-status-line').textContent='正在读取应用内容…';
    else if(r.disclosure_confirmed)element('ai-status-line').textContent=task.stage===9?'正在保存回复…':task.text_only?'正在等待回复…':'正在处理应用任务…';
-   else if(r.phase===3&&r.committed)element('ai-status-line').textContent='已保存，等待确认发送';
+   else if(r.phase===3&&r.committed)element('ai-status-line').textContent=operation&&operation.repair_source?'已保存，等待采用本地方案':(a.submission||{}).native?'已保存，准备发送':'已保存，等待确认发送';
   }
   if(operation&&!r.terminal&&r.disclosure_confirmed){
-   var steps=['正在理解任务…','正在读取所选对象…','请核对操作范围并授权','正在根据业务状态选择下一步…','正在执行已授权的操作…','正在读回核对结果…','正在保存结果…'];
+   var steps=['正在理解任务…','正在读取所选对象…',a.draftImage?'草图已就绪，可继续修改或采用。':'请核对操作范围并授权','正在根据业务状态选择下一步…','正在执行已授权的操作…','正在读回核对结果…','正在保存结果…','正在读取当前对象…','正在根据实际图像检查草图…'];
+   if(operation.format_error_byte)steps[0]='首轮方案格式有误，正在重新生成一次…';
    element('ai-status-line').textContent=control===1?'正在停止并保存回执…':steps[operation.phase]+(operation.verified?' 已核实 '+operation.verified+' 项。':'');
   }
-  element('ai-cancel').textContent=operation&&a.active===a.selected?'接管并停止':'取消';
+  if(!a.unified)element('ai-cancel').textContent=a.draftImage?'停止':operation&&a.active===a.selected?'接管并停止':'取消';
  }
 
  function paintMaintenance(a){
@@ -803,9 +976,9 @@ element('ai-graph-cancel').disabled=!g.run_id||g.terminal;
 /* UI_HOST_DEV_BEGIN */
   if(aiDeveloper){available=true;edit=true;graph=true;}
 /* UI_HOST_DEV_END */
-  showElement('ai-maintenance-toggle',available&&(!a.general||!settingsOpen));
-  element('ai-maintenance-toggle').textContent=a.general&&maintenanceOpen?'返回聊天':'维护';
-  showElement('ai-maintenance-box',maintenanceOpen&&available);
+  showElement('ai-maintenance-toggle',available&&(a.unified||!a.general||!settingsOpen));
+  element('ai-maintenance-toggle').textContent=a.unified?'技术诊断':a.general&&maintenanceOpen?'返回聊天':'维护';
+  showElement('ai-maintenance-box',maintenanceOpen&&available&&(!a.unified||!realExpanded));
   showElement('ai-edit-box',edit);showElement('ai-graph-box',graph);
  }
  function paintAI(a){if(!a)return;
@@ -824,46 +997,89 @@ element('ai-state').textContent='Service '+a.phase+' · 排队 '+a.queued+' · '
 /* UI_HOST_DEV_END */
 
   var lines=[],items=a.messages.items||[];for(var i=0;i<items.length;i++)lines.push('sequence '+items[i].sequence+' '+items[i].role+': '+items[i].content);pageText('ai-history',lines.join('\n'));element('ai-next').disabled=!a.messages.next;
-  var root=element('ai-runs'),listKey=JSON.stringify(a.runs);if(runListKey!==listKey){runListKey=null;clear(root);items=a.runs.items||[];for(var i=0;i<items.length;i++)root.appendChild(button('ai-run-'+i,items[i].input.slice(0,80)+(items[i].input.length>80?'…':''),'ai-select',{id:items[i].run_id}));if(a.runs.next)root.appendChild(button('ai-runs-next','下一页任务','ai-history',{id:String(a.runs.next),command:'runs'}));runListKey=listKey;}
-  var r=a.run||{};pageText('ai-output',(r.reply||'')+'\n'+(r.outcome||'')+' '+(r.error||''));element('ai-question').textContent=r.question||'';['ai-answer-label','ai-answer','ai-answer-send'].forEach(function(id){element(id).style.display=r.question_id?'flex':'none'});if(aiCancelRun&&aiCancelRun!==a.selected){aiCancelRun='';element('ai-cancel-notice').textContent='';}if(aiCancelRun&&r.terminal)element('ai-cancel-notice').textContent='任务已到终态；最终保存及远端状态见上方任务状态。';
+  var root=element('ai-runs'),listKey=JSON.stringify([a.unified,a.runs]);
+  if(runListKey!==listKey){
+   runListKey=null;clear(root);items=a.runs.items||[];
+   for(var i=0;i<items.length;i++){
+    var entry=button('ai-run-'+i,items[i].input.slice(0,80)+(items[i].input.length>80?'…':''),'ai-select',{id:items[i].run_id});
+    if(a.unified)entry.addEventListener('click',function(){showChatPage('')});
+    root.appendChild(entry);
+   }
+   if(a.runs.next)root.appendChild(button('ai-runs-next','下一页记录','ai-history',{id:String(a.runs.next),command:'runs'}));
+   if(a.unified&&!items.length){var empty=document.createElement('span');empty.textContent='暂无记录';root.appendChild(empty);}
+   runListKey=listKey;
+  }
+  var r=a.run||{};pageText('ai-output',(r.reply||'')+'\n'+(r.outcome||'')+' '+(r.error||''));element('ai-question').textContent=r.question||'';['ai-answer-label','ai-answer','ai-answer-send'].forEach(function(id){element(id).style.display=r.question_id?'flex':'none'});if(aiCancelRun&&aiCancelRun!==(a.unified?a.active:a.selected)){aiCancelRun='';element('ai-cancel-notice').textContent='';}if(aiCancelRun&&r.terminal)element('ai-cancel-notice').textContent='任务已到终态；最终保存及远端状态见上方任务状态。';
   element('ai-answer-send').disabled=r.phase!==3;element('ai-cancel').disabled=!a.selected||r.terminal===true||r.terminal===1;
 /* UI_HOST_DEV_BEGIN */
 element('ai-continue').disabled=r.phase!==8;element('ai-send').disabled=a.phase!==2;
 /* UI_HOST_DEV_END */
 
   var hasTask=!!a.selected,hasOutput=!a.general&&hasTask&&!!(r.reply||r.outcome||r.error);
-  var current=hasTask&&r.run_id===a.selected,confirming=current&&!r.terminal&&(r.phase===3&&!r.disclosure_confirmed||a.assistantTask&&a.assistantTask.plan_waiting);
+  var current=hasTask&&r.run_id===a.selected,scope=summaryParse(r.disclosure)||{},nativeSend=scope.assistant_send==='composer';
+  var planWaiting=a.assistantTask&&a.assistantTask.plan_waiting;
+  var confirming=current&&!r.terminal&&(!nativeSend&&r.phase===3&&!r.disclosure_confirmed||planWaiting);
   if(a.general&&current&&r.terminal&&closeReviewOnTerminal)showRange(false);
-  showElement('ai-list-toggle',(a.runs.items||[]).length||a.runs.next);
-  showElement('ai-view-scope',hasTask&&(!a.general||confirming));
+  showElement('ai-list-toggle',!a.unified&&((a.runs.items||[]).length||a.runs.next));
+  showElement('ai-view-scope',hasTask&&(a.unified?confirming&&planWaiting&&!a.draftImage:!a.general||confirming));
   showElement('ai-view-saved-scope',a.general&&current&&!confirming);
-  showElement('ai-task-facts-toggle',hasTask);
+  showElement('ai-model-confirm',!nativeSend||planWaiting&&!a.draftImage);
+  showElement('ai-task-facts-toggle',hasTask&&!a.unified);
+  if(a.unified)showElement('ai-task-facts',hasTask&&maintenanceOpen&&!realExpanded);
   ['ai-result-label','ai-output'].forEach(function(id){showElement(id,hasOutput)});
   showElement('ai-output-pages',hasOutput&&(r.reply||'').length>900);
   if(!a.general)paintGeneral(a);element('ai-error').textContent=a.general&&!generalTechnical()?'':a.storageError||a.error||'';
   ['ai-current-content','ai-question','ai-cancel-notice','ai-copy-notice','ai-error','ai-save-notice'].forEach(function(id){showElement(id,!!element(id).textContent)});
   if(!a.general){showElement('ai-active-task',false);showElement('ai-professional-tasks',false);}
-  showElement('ai-task-overview',hasTask);showElement('ai-cancel',hasTask&&!r.terminal);showElement('ai-question-box',!!r.question_id||!!generalQuestion(a));
+  showElement('ai-task-overview',hasTask&&!a.unified);
+  showElement('ai-question-box',!a.unified&&(!!r.question_id||!!generalQuestion(a)));
+  var stop=a.unified?chatStopRun(a):'';
+  showElement('ai-cancel',a.unified?!!stop:hasTask&&!r.terminal);
+  showElement('ai-model-propose',!stop);
+  if(a.unified){
+   element('ai-model-propose').textContent='发送';
+   element('ai-cancel').textContent=aiCancelRun&&stop===aiCancelRun?'停止中':'停止';
+   element('ai-cancel').disabled=!!aiCancelRun&&stop===aiCancelRun;
+  }
   var config=a.modelConfig||{},draftModel=config.model_id||'',receipt=a.submission||{};
   var subject=a.general&&receipt.phase===2&&receipt.run===r.run_id&&!r.disclosure_confirmed&&!r.terminal?receipt.subject:'';
-  element('ai-composer-scope').textContent=subject?(receipt.operation?'代操作 ':'读取 ')+subject:!a.general&&realResource?'1 个目标':'';
-  showElement('ai-history-include',a.general&&(a.messages.items||[]).length);
-  showElement('ai-attachment-add',a.general);
-  showElement('ai-operate',a.general);
+  element('ai-composer-scope').textContent=!a.unified&&subject?(receipt.operation?'代操作 ':'读取 ')+subject:!a.general&&realResource?'1 个目标':'';
+  showElement('ai-history-include',a.general&&!a.unified&&(a.messages.items||[]).length);
+  var revising=a.unified&&a.draftImage&&!r.terminal;
+  showElement('ai-attachment-add',a.general&&!revising);
+  showElement('ai-operate',a.general&&!a.unified);
+  element('ai-native-scope').textContent=a.unified?a.composerScope||'':'';
+  showElement('ai-native-scope',a.unified&&!!a.composerScope);
+  element('ai-work-proof').textContent=a.composerWork||'none';
+  element('ai-work-toggle').textContent=a.composerWork?'取消关联':'关联上次作品';
+  showElement('ai-work-toggle',a.unified&&!!a.composerWorkCandidate);
+  showElement('ai-composer-model',!a.unified);
   element('ai-composer-model').textContent=draftModel.slice(0,20)+(draftModel.length>20?'…':'');showElement('ai-composer-placeholder',!element('ai-input').value);
   var failed=current&&r.terminal&&r.outcome==='failed'&&r.error;
   var replied=r.remote_delivery==='response_received',hint='';
   var planError=operationPlanError(a);
+  var localOperation=(a.assistantTask||{}).operation_task;
+  var repairFailed=planError&&a.repairUnavailable&&!generalTechnical();
+  showElement('ai-operation-repair',!!planError&&r.error==='operation_invalid_response'&&!(localOperation||{}).visual_preview&&!generalTechnical());
+  element('ai-repair-notice').textContent=repairFailed?'无法修复此方案，或原对象已变化。可重新生成方案。':'';
+  showElement('ai-repair-notice',!!repairFailed);
+  element('ai-view-scope').textContent=a.unified?'核对操作':a.draftImage?'查看草图范围':localOperation&&localOperation.repair_source?'查看本地方案':'查看本次发送内容';
+  if(repairFailed&&a.selected===repairOpening)repairOpening='';
+  if(repairOpening&&current&&r.committed&&!r.terminal&&localOperation&&localOperation.repair_source===repairOpening){
+   repairOpening='';if(!settingsOpen&&!maintenanceOpen)showRange(true,true);
+  }
   showElement('ai-operation-redraft',!!planError&&!generalTechnical());
   if(a.general&&failed)element('ai-status-line').textContent=planError||(replied?'模型已回复，任务处理未完成。':'发送未完成。');
   if(a.general&&a.phase===6)hint='保存服务不可用，草稿已保留。';
-  else if(!config.ready)hint='请在设置中保存模型并设置密钥。';
+  else if(!config.ready)hint=a.unified?'先配好模型和密钥，即可发送消息。':'请在设置中保存模型并设置密钥。';
   else if(a.general){
    if(!a.priceReady)hint='计价缺失或已过期，消息只能保存到本地。';
    else if(!generalPriceReady(a))hint='当前计价适用于 deepseek-flash，请在设置中选择该模型。';
   }else hint=!failed?'消息先保存，确认后发送。':replied?'模型已回复，任务处理未完成，可查看详情。':'发送未完成，处理详情中可查看原因。';
+  if(a.attachmentNotice)hint=a.attachmentNotice;
   element('ai-composer-hint').textContent=hint;showElement('ai-composer-hint',!!hint);
-  showElement('ai-attachment-clear',a.general&&(a.draftAttachments||[]).length>0);showElement('ai-attachments',(a.draftAttachments||[]).length>0);
+  showElement('ai-go-settings',a.unified&&!config.ready&&a.phase===2);
+  showElement('ai-attachment-clear',a.general&&!revising&&(a.draftAttachments||[]).length>0);showElement('ai-attachments',!revising&&(a.draftAttachments||[]).length>0);
   if(a.general&&!generalTechnical())paintDailySubmission(a);
   else if(r.terminal&&!realPending){element('ai-save-notice').textContent='';showElement('ai-save-notice',false);}
 
@@ -891,11 +1107,25 @@ element('ai-continue').disabled=r.phase!==8;element('ai-send').disabled=a.phase!
  var chromeNodes={},tabNodes={},chromeSignature=null;
  function keep(root,map,key,make){var n=map[key];if(!n){n=make();map[key]=n;}root.appendChild(n);return n;}
  function prune(root,map,live){for(var k in map)if(!live[k]){root.removeChild(map[k]);delete map[k];}}
+ function splitter(root, live, id, axis, action, target, rect) {
+  live[id]=true;
+  var node=keep(root,chromeNodes,id,function(){
+   var grip=document.createElement('div'),line=document.createElement('div');
+   grip.id=id;grip.className='splitter';grip.style.cssText=axis==='x'?'cursor:ew-resize':'cursor:ns-resize';
+   line.className='split-line';
+   place(line,{x:axis==='x'?2:0,y:axis==='x'?0:2,width:1,height:1});
+   if(axis==='x')line.style.height='100%';else line.style.width='100%';
+   grip.appendChild(line);
+   grip.addEventListener('mousedown',function(e){if(e.button===0)send(action,{id:model.active,panel:grip.panelTarget});});
+   return grip;
+  });
+  node.panelTarget=target;place(node,rect);
+ }
  function paintChrome(state) {
   var signature=JSON.stringify([state.active,state.activeLabel,state.menuWidth,state.menuGroups,state.menuOpen,state.tools,state.toolbarRect,state.panels,state.statusRect,state.status,state.dpi,state.chromeSuppressed]);
   if(chromeSignature===signature)return;chromeSignature=null;
   var panelFocus=document.activeElement?document.activeElement.id:'';
-  var root=element('app-chrome'),live={};
+  var root=element('app-chrome'),live={};root.style.display=state.active?'flex':'none';
   if(!state.active){if(chromeNodes.menu){element('app-menus').removeChild(chromeNodes.menu);delete chromeNodes.menu;}prune(root,chromeNodes,live);if(panelFocus.indexOf('panel-tab-')===0){var focused=element(panelFocus);if(focused)focused.focus()}chromeSignature=signature;return;}
   for(var old in chromeNodes)if(old.indexOf(':panel:')>=0&&old.indexOf(state.active+':panel:')!==0){root.removeChild(chromeNodes[old]);delete chromeNodes[old];}
   if(!state.chromeSuppressed){
@@ -914,14 +1144,49 @@ element('ai-continue').disabled=r.phase!==8;element('ai-send').disabled=a.phase!
    b.style.display=!overflow&&toolWidth+gap+width+76<=state.toolbarRect.width?'flex':'none';if(b.style.display==='flex')toolWidth+=gap+width+6;else overflow=true;
   }prune(tools,tools.items,alive);if(!tools.more){tools.more=button('tool-more',frameworkText('更多 ▾'),'tool-more',{id:state.active,panel:'tool-more'},'app-tool');tools.appendChild(tools.more)}tools.more.textContent=frameworkText('更多 ▾');tools.more.style.width='70px';tools.more.style.display=overflow?'flex':'none';tools.appendChild(tools.more);
   }else{if(chromeNodes.menu)live.menu=true;if(chromeNodes.tools){live.tools=true;chromeNodes.tools.style.display='none';}}
-  for(var p=0;p<state.panels.length;p++){var panel=state.panels[p];if(panel.floating||panel.closed||(panel.group!=='0'&&!panel.tabActive))continue;var k=state.active+':panel:'+panel.id;live[k]=true;
-   var box=keep(root,chromeNodes,k,function(){var n=document.createElement('div');n.className='chrome';n.title=document.createElement('div');n.title.className='panel-title';n.text=document.createElement('span');n.text.id='panel-title-'+panel.id;n.text.tabIndex=0;n.text.style.minWidth='0px';n.text.style.whiteSpace='nowrap';n.text.style.overflow='hidden';titleTip(n.text);n.text.style.flex='1';n.text.addEventListener('mousedown',function(){n.text.focus();send('panel-drag',{id:model.active,panel:n.panel.id})});n.title.appendChild(n.text);n.tabs=document.createElement('div');n.tabs.style.display='flex';n.tabs.style.flexDirection='row';n.tabs.style.minWidth='0px';n.title.appendChild(n.tabs);n.title.appendChild(button('panel-'+panel.id,'\uE8A7','panel-float',{id:state.active,panel:panel.id},'glyph'));var fold=button('fold-'+panel.id,'\uE70D','panel-collapse',{id:state.active,panel:panel.id},'glyph');n.title.appendChild(fold);n.appendChild(n.title);n.split=document.createElement('div');n.split.style.height='5px';n.split.className='splitter';n.split.addEventListener('mousedown',function(){send('panel-split',{id:model.active,panel:n.panel.id})});n.appendChild(n.split);return n;});box.panel=panel;place(box,panel.frame);if(!box.tabs){box.tabs=document.createElement('div');box.tabs.style.display='flex';box.tabs.style.flexDirection='row';box.title.appendChild(box.tabs)}while(box.tabs.firstChild)box.tabs.removeChild(box.tabs.firstChild);
+  var docked=state.panels.filter(function(p){return !p.floating&&!p.closed&&(p.group==='0'||p.tabActive)&&p.frame.width>0&&p.frame.height>0;});
+  var bands={},ends={};
+  for(var p=0;p<docked.length;p++){var panel=docked[p],f=panel.frame,band=bands[panel.region],bottom=f.y+f.height;
+   if(panel.visible){
+    if(!band)bands[panel.region]={x:f.x,y:f.y,width:f.width,bottom:bottom,gutter:panel.gutter};
+    else {band.y=Math.min(band.y,f.y);band.bottom=Math.max(band.bottom,bottom);band.gutter=Math.max(band.gutter,panel.gutter);}
+    if(!panel.collapsed)ends[panel.region+':'+bottom]=panel;
+   }
+   var k=state.active+':panel:'+panel.id;live[k]=true;
+   var box=keep(root,chromeNodes,k,function(){
+    var n=document.createElement('div');
+    n.caption=document.createElement('div');n.caption.className='panel-title';n.caption.id='panel-handle-'+panel.id;
+    n.text=document.createElement('span');n.text.id='panel-title-'+panel.id;n.text.tabIndex=0;n.text.style.minWidth='0px';n.text.style.whiteSpace='nowrap';n.text.style.overflow='hidden';titleTip(n.text);n.caption.appendChild(n.text);
+    n.tabs=document.createElement('div');n.tabs.id='panel-tabs-'+panel.id;n.tabs.style.flexDirection='row';n.tabs.style.minWidth='0px';n.caption.appendChild(n.tabs);
+    n.caption.addEventListener('mousedown',function(e){
+     if(e.button===0&&(e.target.id===n.caption.id||e.target.id===n.text.id||e.target.id===n.tabs.id)){
+      n.text.focus();send('panel-drag',{id:model.active,panel:n.panel.id});
+     }
+    });
+    n.caption.appendChild(button('panel-'+panel.id,'\uE8A7','panel-float',{id:state.active,panel:panel.id},'glyph'));
+    n.caption.appendChild(button('fold-'+panel.id,'\uE70D','panel-collapse',{id:state.active,panel:panel.id},'glyph'));
+    n.appendChild(n.caption);return n;
+   });
+   box.panel=panel;place(box,f);box.caption.style.margin=(panel.region===9?panel.gutter:0)+'px 0 0';
+   while(box.tabs.firstChild)box.tabs.removeChild(box.tabs.firstChild);
    if(panel.group!=='0'){var members=state.panels.filter(function(p){return p.group===panel.group}),at=members.findIndex(function(p){return p.id===panel.id}),page=Math.max(1,Math.min(4,Math.floor(Math.max(80,panel.frame.width-124)/80))),start=Math.floor(Math.max(0,at)/page)*page;
     if(start>0)box.tabs.appendChild(button('tab-prev-'+panel.id,'‹','panel-activate',{id:state.active,panel:members[start-1].id}));
     for(var t=start;t<members.length&&t<start+page;t++){var tab=button('panel-tab-'+members[t].id,members[t].title+(members[t].closed?' ×':''),'panel-activate',{id:state.active,panel:members[t].id},'panel-tab'+(members[t].id===panel.id?' active':''));titleTip(tab);box.tabs.appendChild(tab);}
-    if(start+page<members.length)box.tabs.appendChild(button('tab-next-'+panel.id,'›','panel-activate',{id:state.active,panel:members[start+page].id}));var tabSize=Math.max(16,Math.floor(Math.max(0,panel.frame.width-84)/box.tabs.children.length));for(var pt=0;pt<box.tabs.children.length;pt++){var item=box.tabs.children[pt];item.style.width=tabSize+'px';item.style.overflow='hidden';item.style.whiteSpace='nowrap';}}box.text.style.flex=panel.group==='0'?'1':'0';box.text.style.width=panel.group==='0'?'auto':'16px';box.tabs.style.flex=panel.group==='0'?'0':'1';box.tabs.style.display=panel.group==='0'?'none':'flex';box.text.textContent=panel.group==='0'?(panel.collapsed?'▸ ':'')+panel.title:'⋮';box.split.style.position='absolute';box.split.style.top=(panel.region===9?0:23)+'px';box.split.style.width=panel.frame.width+'px';
-   if(panel.frame.width<4||panel.frame.height<=0)continue;
-   var edgeKey='side:'+panel.region;live[edgeKey]=true;var edge=keep(root,chromeNodes,edgeKey,function(){var n=document.createElement('div');n.className='splitter';n.addEventListener('mousedown',function(){send('side-split',{id:model.active,panel:n.region===5?'left':n.region===9?'bottom':'right'})});return n;});edge.region=panel.region;place(edge,{x:panel.region===5?panel.frame.x+panel.frame.width-4:panel.frame.x,y:panel.frame.y,width:panel.region===9?panel.frame.width:4,height:panel.region===9?5:28});
+    if(start+page<members.length)box.tabs.appendChild(button('tab-next-'+panel.id,'›','panel-activate',{id:state.active,panel:members[start+page].id}));var tabSize=Math.max(16,Math.floor(Math.max(0,panel.frame.width-84)/box.tabs.children.length));for(var pt=0;pt<box.tabs.children.length;pt++){var item=box.tabs.children[pt];item.style.width=tabSize+'px';item.style.overflow='hidden';item.style.whiteSpace='nowrap';}}box.text.style.flex=panel.group==='0'?'1':'0';box.text.style.width=panel.group==='0'?'auto':'16px';box.tabs.style.flex=panel.group==='0'?'0':'1';box.tabs.style.display=panel.group==='0'?'none':'flex';box.text.textContent=panel.group==='0'?(panel.collapsed?'▸ ':'')+panel.title:'⋮';
+  }
+  for(var j=0;j<docked.length;j++){
+   var lower=docked[j],r=lower.frame,above=ends[lower.region+':'+r.y];
+   if(lower.visible&&above&&!lower.collapsed){
+    splitter(root,live,'split-after-'+above.id,'y','panel-split',above.id,{x:r.x,y:r.y,width:r.width,height:Math.min(5,r.height)});
+   }
+  }
+  for(var region in bands){var bank=bands[region],gutter=bank.gutter;
+   if(!gutter)continue;
+   var side=region==='5'?'left':region==='9'?'bottom':'right',horizontal=side==='bottom';
+   splitter(root,live,'split-'+side,horizontal?'y':'x','side-split',side,{
+    x:side==='left'?bank.x+bank.width-gutter:bank.x,y:bank.y,
+    width:horizontal?bank.width:gutter,height:horizontal?gutter:bank.bottom-bank.y
+   });
   }
   var status=keep(root,chromeNodes,'status',function(){var n=document.createElement('div');n.className='muted chrome';n.style.padding='4px 8px';return n;});live.status=true;place(status,state.statusRect);status.textContent=state.status||state.activeLabel+' · '+state.dpi+' DPI';prune(root,chromeNodes,live);if(panelFocus.indexOf('panel-tab-')===0){var focused=element(panelFocus);if(focused)focused.focus()}chromeSignature=signature;
  }
@@ -944,6 +1209,7 @@ paintChrome(state);
  }
  var popupCommands={};
  function applyCommand(b,item){b.disabled=item.enabled===false||!!item.busy;b.style.display=item.visible===false?'none':'flex';b.label.textContent=(b.menuRow?'':item.busy?'◌ ':item.checked?'✓ ':'')+b.caption;if(b.mark)b.mark.textContent=item.busy?'◌':item.checked?'✓':'';b.icon.src=item.image||'0';b.icon.style.display=b.menuRow||item.image&&item.image!=='0'?'flex':'none';b.icon.disabled=b.disabled;}
+
 
 /* UI_HOST_DEV_BEGIN */
  function numberTokens(text){var out=[],match,re=/"(?:\\.|[^"\\])*"|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;while((match=re.exec(text))!==null)if(match[1])out.push(match[1]);return out.join(',');}
@@ -995,7 +1261,7 @@ paintChrome(state);
  function generalProjectionPart(p){
   var q=generalProjection;if(!q||p.generation!==q.generation||p.hash!==q.hash||p.part!==q.next)return;
   element('ai-projection-proof').textContent='';
-  try{if(p.part===0)paintGeneralChoices(model.ai);else{paintGeneral(model.ai);paintConversation(model.ai);}q.next++;
+  try{if(p.part===0)paintGeneralChoices(model.ai);else{paintGeneral(model.ai);paintConversation(model.ai);revealRevisionReview(model.ai);}q.next++;
    if(q.next===2){generalProjection=null;element('ai-projection-proof').textContent=q.generation+':'+q.hash;}
   }catch(e){generalProjection=null;element('ai-projection-proof').textContent='';throw e;}
  }

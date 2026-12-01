@@ -193,7 +193,7 @@ ui_status_t ui_ai_service_destroy(ui_ai_service_t *s)
 {
  if(!ai_ui(s))return UI_STATUS_INVALID_ARGUMENT;EnterCriticalSection(&s->lock);
  if(s->phase!=UI_AI_CLOSED||s->polling||s->callbacks||s->methods||s->tool.state||(s->worker&&WaitForSingleObject(s->worker,0)!=WAIT_OBJECT_0)||s->event_count){LeaveCriticalSection(&s->lock);return UI_STATUS_PENDING;}
- if(s->worker)CloseHandle(s->worker);for(int i=0;i<AI_RUNS;++i)if(s->runs[i].id[0])ai_run_free(s,&s->runs[i]);LeaveCriticalSection(&s->lock);
+ if(s->worker)CloseHandle(s->worker);for(int i=0;i<AI_RUNS;++i)if(s->runs[i].id[0])ai_run_free(s,&s->runs[i]);ao_dispose_adopted(s);LeaveCriticalSection(&s->lock);
  ai_edit_dispose(s);ai_graph_dispose(s);av_dispose(s);am_dispose(s);free(s->assistant_policy);ui_workspace_ai_release(s->config.workspace,s);free(s->path);free(s->control);DeleteCriticalSection(&s->lock);free(s);return UI_STATUS_OK;
 }
 void ui_ai_release(void *p){free(p);}
@@ -204,7 +204,7 @@ static void ai_finish(ui_ai_service_t *s,ai_run_t *r,const char *outcome,const c
  EnterCriticalSection(&s->lock);strcpy_s(r->outcome,sizeof(r->outcome),outcome);if(error)strcpy_s(r->error,sizeof(r->error),error);{ai_run_t final=*r;final.phase=UI_AI_FINISHED;final.terminal=1;final.committed=1;json=ai_run_json(&final);}LeaveCriticalSection(&s->lock);
  if(!json){ai_store_error(s,r,"final allocation");return;}
  if(!ai_change(s,r,UI_AI_FINISHED,outcome,"final","finished",json,"assistant",r->reply,&sequence)){free(json);ai_store_error(s,r,"final commit");return;}
- free(json);EnterCriticalSection(&s->lock);r->phase=UI_AI_FINISHED;r->terminal=1;r->committed=1;r->question_text=NULL;if(s->answer_owner==(int)(r-s->runs)){s->answer_owner=-1;r->answer=NULL;r->answer_ready=0;}json=ai_run_json(r);s->active=-1;LeaveCriticalSection(&s->lock);
+ free(json);EnterCriticalSection(&s->lock);r->phase=UI_AI_FINISHED;r->terminal=1;r->committed=1;r->question_text=NULL;if(s->answer_owner==(int)(r-s->runs)){s->answer_owner=-1;r->answer=NULL;r->answer_ready=0;}ao_remember_adoption(s,r);json=ai_run_json(r);s->active=-1;LeaveCriticalSection(&s->lock);
  if(json){(void)ai_emit(s,"finished",r,NULL,sequence,1,json,0);free(json);}
 }
 static int ai_append(ui_ai_service_t *s,ai_run_t *r,const char *text)

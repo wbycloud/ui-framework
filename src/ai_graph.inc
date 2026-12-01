@@ -296,7 +296,7 @@ static ui_status_t ag_action(ui_ai_service_t *s,ui_ai_graph_action_t action,cons
   if(display&&display->display_check&&display->display_check(display->display_data,id,binding,display->display_generation))goto confirm_done;
   if(root->cancel||strcmp(binding,g->binding)||g->confirmed||!g->needs_scope||g->persisted!=g->version||root->terminal)goto confirm_done;
   for(unsigned i=0;i<g->count;++i){status=ag_check(s,g,&g->nodes[i]);if(status)goto confirm_done;}
-  if(assistant&&!as_current(s,root)){status=UI_STATUS_PERMISSION_DENIED;goto confirm_done;}
+  if(assistant&&(!as_current(s,root)||!ao_preflight(s,root))){status=UI_STATUS_PERMISSION_DENIED;goto confirm_done;}
   /* No application callback follows this final display check. */
   if(display&&display->display_check&&display->display_check(display->display_data,id,binding,display->display_generation)){status=UI_STATUS_PERMISSION_DENIED;goto confirm_done;}
   EnterCriticalSection(&s->lock);

@@ -129,12 +129,64 @@ static void ai_operation_resolve(host_window_t *s,const char *input,assistant_su
             assistant_context_choice_t *choice=&receipt->choices[receipt->count++];
             memset(choice,0,sizeof(*choice));choice->target=target;
             strcpy_s(choice->operation,sizeof(choice->operation),id);
+            choice->supports_adopted=yyjson_is_str(yyjson_obj_get(row,"adopted_revision_action"));
             _snprintf_s(choice->title,sizeof(choice->title),_TRUNCATE,"%s · %s",label,business);
         }
         yyjson_doc_free(d);
     }
     if(overflow){receipt->count=0;receipt->message="有多个可代操作对象，请写出确切的标签名称。";}
     else if(!receipt->count)receipt->message="所指应用没有登记可代操作的业务范围。可以切换应用或改为提问。";
+}
+
+static int ai_composer_scope(host_window_t *s,assistant_context_choice_t *choice,char caption[640])
+{
+    caption[0]=0;
+    uint64_t instance=ui_workspace_active(s->workspace);
+    ui_app_instance_info_t app;
+    if(!instance||!get_instance(s,instance,&app)||app.closing)return 0;
+    assistant_submission_t selected={0};
+    ai_operation_resolve(s,"",&selected);
+    if(selected.count==1){
+        *choice=selected.choices[0];
+        int preview=0;
+        (void)ui_ai_operation_preview_supported(app.host,choice->operation,&preview);
+        if(preview&&choice->supports_adopted){
+            ui_status_t status=ui_ai_assistant_adopted_source(s->ai,&choice->target,choice->operation,choice->adopted_source);
+            if(!status){
+                choice->include_adopted=strcmp(choice->adopted_source,s->ai_excluded_adopted)!=0;
+                _snprintf_s(caption,640,_TRUNCATE,choice->include_adopted?
+                    "「%s」 · 关联上次采用的要求、构图和预览图":
+                    "「%s」 · 仅当前输入、所选附件和登记数据 · 草图送检",choice->title);
+                return 1;
+            }
+            if(status==UI_STATUS_VALIDATION_FAILED){
+                _snprintf_s(caption,640,_TRUNCATE,"「%s」 · 作品版本已变化，本次不关联上次采用的作品",choice->title);
+                return 1;
+            }
+        }
+        _snprintf_s(caption,640,_TRUNCATE,preview?
+            "「%s」 · 读取登记数据 · 草图送检（首轮可重拟一次）":
+            "「%s」 · 读取登记数据 · 写入前核对",choice->title);
+        return 1;
+    }
+    if(selected.count>1)return 0;
+    yyjson_val *release=yyjson_doc_get_root(s->ai_release),*presets=yyjson_obj_get(release,"read_presets");
+    size_t count=yyjson_arr_size(presets);
+    if(count>32)return 0;
+    int found=0;
+    for(size_t i=0;i<(count?count:1);++i){
+        yyjson_val *preset=count?yyjson_arr_get(presets,i):yyjson_obj_get(release,"read_preset");
+        ui_cap_target_v2_t target;
+        if(!ai_context_bind(s,preset,instance,&target))continue;
+        if(found)return 0;
+        found=1;choice->target=target;choice->preset=preset;
+    }
+    if(found){
+        instance_label(s,&app,choice->title,sizeof(choice->title));
+        const char *label=ai_release_string(choice->preset,"label",128);
+        _snprintf_s(caption,640,_TRUNCATE,"「%s」 · %s",choice->title,label?label:"读取登记数据");
+    }
+    return found;
 }
 
 static ui_status_t ai_context_scope(host_window_t *s,const assistant_context_choice_t *choice,
@@ -165,6 +217,7 @@ static ui_status_t ai_context_scope(host_window_t *s,const assistant_context_cho
     if(choice->operation[0]){
         yyjson_mut_val *operation=yyjson_mut_obj(d);
         if(!operation||!yyjson_mut_obj_add_strcpy(d,operation,"operation",choice->operation)||
+           (choice->include_adopted&&!yyjson_mut_obj_add_strcpy(d,operation,"adopted_run",choice->adopted_source))||
            !yyjson_mut_arr_add_val(allowed,operation))return UI_STATUS_OUT_OF_MEMORY;
         *projection=_strdup("{\"capabilities\":[],\"fields\":[]}");
         return *projection?UI_STATUS_OK:UI_STATUS_OUT_OF_MEMORY;

@@ -1,6 +1,7 @@
 #include "ui_framework/light_web.h"
 #include "ui_framework/light_document.h"
 #include <limits.h>
+#include <math.h>
 #include "../ui_internal.h"
 
 #include <ctype.h>
@@ -47,13 +48,17 @@ typedef struct lw_style {
     int border, radius, font_size, font_weight, font_family, nowrap, text_align, scroll_x;
     unsigned color, border_color, outline_color;
     int outline, outline_offset;
-    int font_italic, white_space, line_height, display_kind;
+    LPCTSTR cursor;
+    int font_italic, white_space, line_height, display_kind, transition_ms;
 } lw_style_t;
 
 typedef struct lw_rule {
     char selector[256];
     char declarations[LW_ATTR_CAP];
-    int min_width, max_width, specificity, source_order;
+    int min_width, max_width, specificity, source_order, motion_only;
+    int subject_offset, simple_subject;
+    int cached;
+    lw_style_t input_style, output_style;
 } lw_rule_t;
 
 typedef struct lw_node {
@@ -69,6 +74,8 @@ typedef struct lw_node {
     char oninput[LW_ATTR_CAP];
     char value[LW_TEXT_CAP];
     lw_style_t style;
+    unsigned fade_from;
+    ULONGLONG fade_start;
     ui_rect_t rect;
     ui_rect_t clip;
     int visible;
@@ -80,7 +87,7 @@ typedef struct lw_node {
     struct lw_history *undo, *redo;
     uint64_t image;
     HFONT font;
-    int measured_text_width, measured_text_valid;
+    int measured_text_width, measured_text_height, measured_text_valid;
     int font_size, font_weight, font_family, font_italic;
     uint32_t font_dpi;
     JSValue object;
@@ -123,7 +130,7 @@ typedef struct lw_view {
     int wheel_delta;
     int hovered, dispatch_depth, dirty;
     int default_prevented;
-    int layout_depth, text_scrolling;
+    int layout_depth, text_scrolling, measuring_wrap, has_wrapped_text;
     int pointer_x,pointer_y;
     unsigned captured;
     unsigned scroll_uid;
@@ -136,6 +143,9 @@ typedef struct lw_view {
     ULONGLONG script_deadline;
     HWND hwnd;
     HFONT font;
+    BOOL motion_enabled;
+    int palette_changed;
+    UINT_PTR motion_timer;
     int trace_enabled;
     char trace_phase[64];
     uint64_t trace_layouts,trace_paints,trace_nodes,trace_area;
@@ -393,6 +403,10 @@ static ui_status_t lw_apply_style(lw_style_t *style, char *text)
                 else return UI_STATUS_UNSUPPORTED;
                 if (strcmp(key,"overflow-x")) style->scroll = scrolling;
                 if (strcmp(key,"overflow-y")) style->scroll_x = scrolling;
+            } else if (!strcmp(key,"transition")) {
+                if (!strcmp(value,"background-color 120ms ease-out")) style->transition_ms=120;
+                else if (!strcmp(value,"none")) style->transition_ms=0;
+                else return UI_STATUS_UNSUPPORTED;
             } else if (_stricmp(key, "background") == 0 || _stricmp(key, "background-color") == 0) {
                 int result = lw_color(value, &style->background);
                 if (!result) return UI_STATUS_UNSUPPORTED;
@@ -468,7 +482,13 @@ static ui_status_t lw_apply_style(lw_style_t *style, char *text)
             } else if (!strcmp(key,"box-sizing")) {
                 if (strcmp(value,"border-box")) return UI_STATUS_UNSUPPORTED;
             } else if (!strcmp(key,"cursor")) {
-                if (strcmp(value,"pointer") && strcmp(value,"default") && strcmp(value,"text")) return UI_STATUS_UNSUPPORTED;
+                if (!strcmp(value,"move")) style->cursor=IDC_SIZEALL;
+                else if (!strcmp(value,"ew-resize")) style->cursor=IDC_SIZEWE;
+                else if (!strcmp(value,"ns-resize")) style->cursor=IDC_SIZENS;
+                else if (!strcmp(value,"pointer")) style->cursor=IDC_HAND;
+                else if (!strcmp(value,"text")) style->cursor=IDC_IBEAM;
+                else if (!strcmp(value,"default")) style->cursor=IDC_ARROW;
+                else return UI_STATUS_UNSUPPORTED;
             } else {
                 int *destination = !strcmp(key,"gap") ? &style->gap :
                     !strcmp(key,"border-width") ? &style->border : !strcmp(key,"border-radius") ? &style->radius :
@@ -496,7 +516,7 @@ static ui_status_t lw_parse_style(lw_style_t *style, char *text)
 static ui_status_t lw_stylesheet(lw_view_t *view, const char *text)
 {
     const char *at = text;
-    int media_min = 0, media_max = LW_MAX_DIMENSION, in_media = 0;
+    int media_min = 0, media_max = LW_MAX_DIMENSION, in_media = 0, motion_only = 0;
     while (*at) {
         const char *open, *close;
         char selector[256], declarations[LW_ATTR_CAP], *piece, *comma;
@@ -507,7 +527,7 @@ static ui_status_t lw_stylesheet(lw_view_t *view, const char *text)
             close = strstr(at + 2,"*/"); if (!close) return UI_STATUS_VALIDATION_FAILED;
             at = close + 2; continue;
         }
-        if (*at == '}' && in_media) { in_media = 0; media_min = 0; media_max = LW_MAX_DIMENSION; ++at; continue; }
+        if (*at == '}' && in_media) { in_media = motion_only = 0; media_min = 0; media_max = LW_MAX_DIMENSION; ++at; continue; }
         open = strchr(at,'{'); if (!open) return UI_STATUS_VALIDATION_FAILED;
         length = (size_t)(open - at);
         if (length >= sizeof(selector)) return UI_STATUS_VALIDATION_FAILED;
@@ -518,6 +538,9 @@ static ui_status_t lw_stylesheet(lw_view_t *view, const char *text)
             int value, percent;
             if (in_media || !condition || !(colon = strchr(condition,':')) || !(end = strchr(colon,')'))) return UI_STATUS_UNSUPPORTED;
             *colon = 0; *end = 0;
+            if (!view->restricted && !strcmp(lw_trim(condition+1),"prefers-reduced-motion") && !strcmp(lw_trim(colon+1),"no-preference")) {
+                motion_only = in_media = 1; at = open+1; continue;
+            }
             if (lw_number(lw_trim(colon + 1),&value,&percent) != UI_STATUS_OK || percent) return UI_STATUS_UNSUPPORTED;
             if (!strcmp(lw_trim(condition + 1),"max-width")) media_max = value;
             else if (!strcmp(lw_trim(condition + 1),"min-width")) media_min = value;
@@ -546,14 +569,22 @@ static ui_status_t lw_stylesheet(lw_view_t *view, const char *text)
                 view->rules = rules; view->rule_capacity = capacity;
             }
             rule = &view->rules[view->rule_count++];
+            rule->cached=0;
+            rule->motion_only=motion_only;
             strcpy(rule->selector,lw_trim(piece)); strcpy(rule->declarations,declarations);
             rule->min_width = media_min; rule->max_width = media_max; rule->specificity = 0;rule->source_order=view->restricted?ld_style_order(view):0;
+            rule->subject_offset=0;
             for (s = rule->selector; *s; ++s) {
+                if (s!=rule->selector && !isspace((unsigned char)*s) && isspace((unsigned char)s[-1]))
+                    rule->subject_offset=(int)(s-rule->selector);
                 if (*s == '#') rule->specificity += 100;
                 else if (*s == '.' || *s == ':') rule->specificity += 10;
                 else if (s == rule->selector || isspace((unsigned char)s[-1])) ++rule->specificity;
                 if (*s == '>' || *s == '+' || *s == '[' || (*s == '*'&&!view->restricted)) return UI_STATUS_UNSUPPORTED;
             }
+            s=rule->selector+rule->subject_offset;
+            if (*s=='.' || *s=='#') ++s;
+            rule->simple_subject=*s && strlen(s)<128 && !strpbrk(s,"#.:");
             piece = comma;
         }
         at = close + 1;
@@ -616,14 +647,19 @@ static int lw_matches_piece(lw_view_t *view, int index, const char *piece)
     return 1;
 }
 
-static int lw_matches(lw_view_t *view, int index, const char *selector)
+static int lw_matches(lw_view_t *view, int index, const lw_rule_t *rule)
 {
+    const char *subject=rule->selector+rule->subject_offset;
+    lw_node_t *node=&view->nodes[index];
     char copy[256], *end, *start;
-    strcpy(copy,selector); end = copy + strlen(copy);
-    while (end > copy && isspace((unsigned char)end[-1])) --end;
-    *end = 0;
-    start = end; while (start > copy && !isspace((unsigned char)start[-1])) --start;
-    if (!lw_matches_piece(view,index,start)) return 0;
+    if (rule->simple_subject) {
+        if (*subject=='#') { if(strcmp(node->id,subject+1))return 0; }
+        else if (*subject=='.') { if(!*node->classes || !lw_has_class(node->classes,subject+1))return 0; }
+        else if ((!view->restricted || strcmp(subject,"*")) && _stricmp(node->tag,subject)) return 0;
+    } else if (!lw_matches_piece(view,index,subject)) return 0;
+    if (!rule->subject_offset) return 1;
+    memcpy(copy,rule->selector,(size_t)rule->subject_offset);
+    start=copy+rule->subject_offset;
     while (start > copy) {
         end = start; while (end > copy && isspace((unsigned char)end[-1])) --end;
         *end = 0; start = end; while (start > copy && !isspace((unsigned char)start[-1])) --start;
@@ -761,9 +797,37 @@ static int lw_size(const lw_node_t *node, int available, int horizontal)
     return value;
 }
 
+static int lw_auto_wrap(const lw_node_t *node)
+{
+    return node->visible && node->first_child < 0 && node->kind < 2 && *node->text &&
+        node->style.height < 0 && node->style.white_space == 3 && node->style.line_height > 0;
+}
+
+#include "light_paint.inc"
+
+static unsigned lw_background_at(const lw_node_t *node, ULONGLONG now)
+{
+    unsigned duration = (unsigned)node->style.transition_ms;
+    ULONGLONG elapsed = now - node->fade_start;
+    if (!node->fade_start || elapsed >= duration) return node->style.background;
+    unsigned left = duration - (unsigned)elapsed;
+    return lw_mix_rgb(node->fade_from,node->style.background,255 - 255 * left * left / (duration * duration));
+}
+
+static void lw_motion_stop(lw_view_t *view)
+{
+    if (view->motion_timer) KillTimer(view->hwnd,view->motion_timer);
+    view->motion_timer=0;
+}
+
 static void lw_compute_style(lw_view_t *view, int index)
 {
     lw_node_t *node = &view->nodes[index];
+    int can_fade = node->visible && node->style.background_set && node->style.transition_ms;
+    unsigned old_background = node->style.background;
+    unsigned old_ink = node->style.color;
+    ULONGLONG now = node->fade_start ? GetTickCount64() : 0;
+    unsigned displayed = node->fade_start ? lw_background_at(node,now) : old_background;
     int r, child;
     char declarations[LW_ATTR_CAP];
     lw_style_default(&node->style);
@@ -779,16 +843,27 @@ static void lw_compute_style(lw_view_t *view, int index)
         node->style.color = parent->color; node->style.font_size = parent->font_size;
         node->style.font_weight = parent->font_weight;
         node->style.font_family = parent->font_family;
+        node->style.cursor = parent->cursor;
         node->style.font_italic=parent->font_italic;node->style.white_space=parent->white_space;node->style.nowrap=parent->nowrap;node->style.line_height=parent->line_height;
     }
+    if(node->disabled)node->style.color=0x8e969f;
     if(view->restricted)ld_style_defaults(view,index);
     /* Stable specificity order; equal specificity retains source ordering. */
     for (r = 0; r < view->rule_count; ++r) {
             lw_rule_t *rule = &view->rules[r];
-            if (view->width < rule->min_width ||
-                view->width > rule->max_width || !lw_matches(view,index,rule->selector)) continue;
-            strcpy(declarations,rule->declarations);
-            (void)lw_apply_style(&node->style,declarations);
+            if ((rule->motion_only && !view->motion_enabled) || view->width < rule->min_width ||
+                view->width > rule->max_width || !lw_matches(view,index,rule)) continue;
+            /* Adjacent cells commonly enter this rule with identical inherited
+               and cascaded values. Reuse that result across the viewport. */
+            if (rule->cached && !memcmp(&rule->input_style,&node->style,sizeof(node->style))) {
+                node->style=rule->output_style;
+            } else {
+                rule->input_style=node->style;
+                strcpy(declarations,rule->declarations);
+                (void)lw_apply_style(&node->style,declarations);
+                rule->output_style=node->style;
+                rule->cached=1;
+            }
     }
     strcpy(declarations,node->inline_style); (void)lw_apply_style(&node->style,declarations);
     if(view->restricted)node->style.font_size=ld_font_size(view,node->style.font_size);
@@ -797,6 +872,16 @@ static void lw_compute_style(lw_view_t *view, int index)
         node->style.flex = 1;
     node->visible = node->attached && !node->style.hidden &&
         (node->parent < 0 || view->nodes[node->parent].visible);
+    /* Commit foreground and background together on a theme switch. */
+    if (index==view->root) view->palette_changed=old_background!=node->style.background;
+    if (!can_fade || view->palette_changed || old_ink!=node->style.color || !node->visible ||
+        !node->style.transition_ms || !node->style.background_set || node->disabled || !view->motion_enabled)
+        node->fade_start = 0;
+    else if (old_background != node->style.background) {
+        node->fade_from=displayed; node->fade_start=now ? now : GetTickCount64();
+        if (!view->motion_timer && view->hwnd && IsWindowVisible(view->hwnd))
+            view->motion_timer=SetTimer(view->hwnd,0x4c57,16,NULL);
+    } else if(node->fade_start && now-node->fade_start >= (unsigned)node->style.transition_ms) node->fade_start=0;
     if (!node->visible) memset(&node->rect,0,sizeof(node->rect));
     if (!node->font || node->font_size != node->style.font_size ||
         node->font_weight != node->style.font_weight || node->font_italic!=node->style.font_italic || node->font_family != node->style.font_family || node->font_dpi != view->dpi) {
@@ -812,6 +897,14 @@ static void lw_compute_style(lw_view_t *view, int index)
     for (child = node->first_child; child >= 0; child = view->nodes[child].next_sibling)
         lw_compute_style(view,child);
     node->natural_width = node->natural_height = 0;
+    if (lw_auto_wrap(node)) {
+        view->has_wrapped_text = 1;
+        /* Seed the provisional layout with the last measured height so a
+           stable scrollbar does not alternate between two wrap widths. */
+        if (node->measured_text_valid)
+            node->natural_height = node->measured_text_height + node->style.padding[0] +
+                node->style.padding[2] + 2 * node->style.border;
+    }
     if (node->kind == 2 && *node->text) {
         SIZE size = {0}; int measured = node->measured_text_valid && !view->restricted;
         /* Only glyph pixels are reused. Insets and child sizes remain live;
@@ -904,10 +997,10 @@ static void lw_layout_node(lw_view_t *view, int index, ui_rect_t rect, ui_rect_t
     if(node->content_height<inner.height)node->content_height=inner.height;
     if(node->content_width<inner.width)node->content_width=inner.width;
     if (weights && node->content_height < inner.height) node->content_height = inner.height;
-    if (node->scroll_y > node->content_height - inner.height)
+    if (!view->measuring_wrap && node->scroll_y > node->content_height - inner.height)
         node->scroll_y = node->content_height - inner.height;
     if (node->scroll_y < 0) node->scroll_y = 0;
-    if (node->scroll_x > node->content_width - inner.width) node->scroll_x = node->content_width - inner.width;
+    if (!view->measuring_wrap && node->scroll_x > node->content_width - inner.width) node->scroll_x = node->content_width - inner.width;
     if (node->scroll_x < 0) node->scroll_x = 0;
     if(node->kind==4){node->text_scroll_x=lw_pixel(node->scroll_x,view->dpi);node->text_scroll_y=lw_pixel(node->scroll_y,view->dpi);}
     cursor = node->style.row ? inner.x - node->scroll_x : inner.y - node->scroll_y;
@@ -973,6 +1066,50 @@ static void lw_hide_interaction(lw_view_t *view)
  /* Clear local state before ReleaseCapture synchronously reenters the window. */
  if(release&&view->hwnd&&GetCapture()==view->hwnd)ReleaseCapture();
 }
+/* Opt-in wrapped host text uses its laid-out width, rather than the default
+ * 32px leaf height. Recompute only ancestors containing such text. */
+static int lw_wrapped_height(lw_view_t *view,int index,HDC dc,int *changed)
+{
+    lw_node_t *node=&view->nodes[index];int flow=0,height=0,count=0;
+    if(!node->visible)return 0;
+    if(lw_auto_wrap(node)){
+        int width=node->rect.width-node->style.padding[1]-node->style.padding[3]-2*node->style.border;
+        if(width>0){
+            if(!node->measured_text_valid||node->measured_text_width!=width){
+                wchar_t *text=lw_wide(node->text);
+                if(text){RECT measured={0,0,lw_pixel(width,view->dpi),0};HGDIOBJ old=SelectObject(dc,node->font);
+                    node->measured_text_valid=0;
+                    if(old&&old!=HGDI_ERROR&&DrawTextW(dc,text,-1,&measured,DT_CALCRECT|DT_NOPREFIX|DT_WORDBREAK)){
+                        node->measured_text_width=width;
+                        node->measured_text_height=(int)(((int64_t)measured.bottom*96+view->dpi-1)/view->dpi);
+                        node->measured_text_valid=1;
+                    }
+                    SelectObject(dc,old);free(text);
+                }
+            }
+            if(node->measured_text_valid){
+                height=node->measured_text_height+node->style.padding[0]+node->style.padding[2]+2*node->style.border;
+                if(node->natural_height!=height){node->natural_height=height;*changed=1;}
+                flow=1;
+            }
+        }
+    }else{
+        for(int child=node->first_child;child>=0;child=view->nodes[child].next_sibling){
+            lw_node_t *c=&view->nodes[child];int h;
+            if(!c->visible||c->style.absolute)continue;
+            flow|=lw_wrapped_height(view,child,dc,changed);
+            h=lw_size(c,view->height,0)+c->style.margin[0]+c->style.margin[2];
+            if(node->style.row){if(h>height)height=h;}else height+=h;
+            ++count;
+        }
+        if(flow&&node->style.height<0){
+            if(!node->style.row&&count>1)height+=(count-1)*node->style.gap;
+            height+=node->style.padding[0]+node->style.padding[2]+2*node->style.border;
+            if(node->natural_height!=height){node->natural_height=height;*changed=1;}
+        }
+    }
+    return flow;
+}
 static void lw_layout(lw_view_t *view)
 {
     ui_rect_t viewport = {0, 0, view->width, view->height};
@@ -981,7 +1118,16 @@ static void lw_layout(lw_view_t *view)
     if(view->trace_enabled){lw_trace(view,0);QueryPerformanceCounter(&start);}
     ++view->layout_depth;
     if (view->restricted) ld_layout(view);
-    else if (view->root >= 0) { lw_compute_style(view,view->root); lw_hide_interaction(view); lw_layout_node(view, view->root, viewport, viewport); }
+    else if (view->root >= 0) {
+        view->has_wrapped_text=0;lw_compute_style(view,view->root);lw_hide_interaction(view);
+        view->measuring_wrap=view->has_wrapped_text;lw_layout_node(view,view->root,viewport,viewport);
+        if(view->has_wrapped_text){
+            HDC dc=CreateCompatibleDC(NULL);
+            if(dc){for(int pass=0;pass<3;++pass){int changed=0;lw_wrapped_height(view,view->root,dc,&changed);if(!changed)break;
+                    lw_layout_node(view,view->root,viewport,viewport);}DeleteDC(dc);}
+            view->measuring_wrap=0;lw_layout_node(view,view->root,viewport,viewport);
+        }
+    }
     lw_caret(view);
     if (view->hwnd) InvalidateRect(view->hwnd, NULL, FALSE);
     view->dirty = 0;
@@ -1152,7 +1298,11 @@ static JSValue lw_dom_set(JSContext *ctx, JSValueConst object, JSValueConst valu
     }
     text = JS_ToCString(ctx,value); if (!text) return JS_EXCEPTION;
     if (property == LW_PROP_SRC) { node->image = _strtoui64(text,NULL,10); JS_FreeCString(ctx,text); view->dirty = 1; return JS_UNDEFINED; }
-    if (property == LW_PROP_VALUE && !strcmp(text,node->value)) { JS_FreeCString(ctx,text); return JS_UNDEFINED; }
+    if ((property == LW_PROP_VALUE && !strcmp(text,node->value)) ||
+        (property == LW_PROP_CLASS && !strcmp(text,node->classes)) ||
+        (property == LW_PROP_TEXT && node->first_child < 0 && !strcmp(text,node->text))) {
+        JS_FreeCString(ctx,text); return JS_UNDEFINED;
+    }
     destination = property == LW_PROP_ID ? node->id : property == LW_PROP_TEXT ? node->text :
         property == LW_PROP_CLASS ? node->classes : node->value;
     capacity = property == LW_PROP_ID ? sizeof(node->id) : property == LW_PROP_CLASS ? sizeof(node->classes) : sizeof(node->text);
@@ -1230,6 +1380,7 @@ static JSValue lw_style_set(JSContext *ctx, JSValueConst object, JSValueConst va
             strcat(output,lw_style_names[property]); strcat(output,":"); strcat(output,text); strcat(output,";");
         }
     }
+    if (!strcmp(view->nodes[index].inline_style,output)) { JS_FreeCString(ctx,text); return JS_UNDEFINED; }
     strcpy(copy,output);
     if (lw_parse_style(&validate,copy) != UI_STATUS_OK) goto invalid;
     strcpy(view->nodes[index].inline_style,output); view->dirty = 1;
@@ -1710,6 +1861,7 @@ static ui_status_t lw_collect_scripts(lw_view_t *view, lxb_dom_node_t *parent,
 static void lw_free_document(lw_view_t *view)
 {
     int i;
+    lw_motion_stop(view);
     if(view->restricted)ld_reset(view);
     for (i = 0; i < view->node_count; ++i) if (view->nodes[i].used) lw_release_node(view,i);
     if (view->document) lxb_html_document_destroy(view->document);
@@ -1761,9 +1913,10 @@ static void lw_hover(lw_view_t *view,int hit)
     while(m)(void)lw_event(view,lw_uid_index(view,after[--m]),5,0);
 }
 
-static void lw_paint(lw_view_t *view, HDC dc, RECT client)
+static void lw_paint(lw_view_t *view, HDC dc, RECT client, uint32_t *pixels, int stride)
 {
     int i;
+    ULONGLONG now=GetTickCount64();
     LARGE_INTEGER start={0},end;
     if(view->trace_enabled){lw_trace(view,0);QueryPerformanceCounter(&start);}
     if(view->restricted)QueryPerformanceCounter(&start);
@@ -1778,9 +1931,18 @@ static void lw_paint(lw_view_t *view, HDC dc, RECT client)
         if (!node->used || !node->visible || !node->clip.width || !node->clip.height) continue;
         if(view->trace_enabled)++view->trace_nodes;
         rect = lw_pixel_rect(view,node->rect); clip = lw_pixel_rect(view,node->clip);
+        if (!RectVisible(dc,&clip)) continue;
         saved = SaveDC(dc); IntersectClipRect(dc,clip.left,clip.top,clip.right,clip.bottom);
         if (node->kind == 2 || node->style.background_set || node->style.border) {
-            unsigned color = node->style.background_set ? node->style.background : node->kind == 2 ? 0x3968a8u : 0x202226u;
+            unsigned color = node->style.background_set ? lw_background_at(node,now) : node->kind == 2 ? 0x3968a8u : 0x202226u;
+            if (node->style.radius && pixels) {
+                lw_round_box(dc,pixels,stride,rect,clip,lw_pixel(node->style.radius,view->dpi),
+                             lw_pixel(node->style.border,view->dpi),node->style.border_color,
+                             node->style.background_set || node->kind==2,color);
+            } else if (!node->style.radius && !node->style.border) {
+                SetDCBrushColor(dc,lw_rgb(color));
+                FillRect(dc,&rect,(HBRUSH)GetStockObject(DC_BRUSH));
+            } else {
             HPEN pen = CreatePen(PS_SOLID,lw_pixel(node->style.border,view->dpi),lw_rgb(node->style.border_color));
             HGDIOBJ old_pen, old_brush;
             brush = node->style.background_set||node->kind==2?CreateSolidBrush(lw_rgb(color)):NULL;
@@ -1790,13 +1952,14 @@ static void lw_paint(lw_view_t *view, HDC dc, RECT client)
                 lw_pixel(node->style.radius * 2,view->dpi),lw_pixel(node->style.radius * 2,view->dpi));
             else Rectangle(dc,rect.left,rect.top,rect.right,rect.bottom);
             SelectObject(dc,old_pen); SelectObject(dc,old_brush); DeleteObject(pen); if(brush)DeleteObject(brush);
+            }
         }
         if (lw_input(node)) lw_text_paint(view,node,dc,rect);
         if (node->kind == 5 && node->image) ui_image_draw(view->host,node->image,dc,&rect,node->disabled);
         if (view->restricted && ld_paint_text(view,i,dc)) {}
         else if (node->kind < 3 && *node->text) {
             UINT flags = DT_NOPREFIX | (node->style.text_align == 1 ? DT_CENTER : node->style.text_align == 2 ? DT_RIGHT : DT_LEFT);
-            SetTextColor(dc,lw_rgb(node->disabled ? 0x8e969fu : node->style.color));
+            SetTextColor(dc,lw_rgb(node->style.color));
             if (node->font) SelectObject(dc,node->font);
             text = lw_wide(node->text);
             if (text) {
@@ -1815,13 +1978,19 @@ static void lw_paint(lw_view_t *view, HDC dc, RECT client)
         }
         if (node->style.outline) {
             RECT focus = lw_pixel_rect(view,node->rect);
+            int offset=lw_pixel(node->style.outline_offset,view->dpi);
+            InflateRect(&focus,offset,offset);
+            if (node->style.radius && pixels) {
+                lw_round_box(dc,pixels,stride,focus,clip,max(0,lw_pixel(node->style.radius,view->dpi)+offset),
+                             lw_pixel(node->style.outline,view->dpi),node->style.outline_color,0,0);
+            } else {
             HPEN pen = CreatePen(PS_SOLID,lw_pixel(node->style.outline,view->dpi),lw_rgb(node->style.outline_color));
             HGDIOBJ old_pen = SelectObject(dc,pen),old_brush = SelectObject(dc,GetStockObject(NULL_BRUSH));
-            InflateRect(&focus,lw_pixel(node->style.outline_offset,view->dpi),lw_pixel(node->style.outline_offset,view->dpi));
             Rectangle(dc,focus.left,focus.top,focus.right,focus.bottom);
             SelectObject(dc,old_brush);SelectObject(dc,old_pen);DeleteObject(pen);
+            }
         }
-        lw_scroll_paint(view,node,dc);
+        lw_scroll_paint(view,node,dc,pixels,stride);
         RestoreDC(dc,saved);
     }
     if(view->restricted){QueryPerformanceCounter(&end);++view->restricted->state.paint_count;view->restricted->state.paint_ms=(double)(end.QuadPart-start.QuadPart)*1000.0/view->restricted->frequency.QuadPart;}
@@ -1837,6 +2006,39 @@ static LRESULT lw_wnd_inner(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)view); view->hwnd = hwnd; return TRUE;
     }
     if (view == NULL) return DefWindowProcW(hwnd, message, wp, lp);
+    if (message==WM_TIMER && view->motion_timer && wp==view->motion_timer) {
+        ULONGLONG now=GetTickCount64();
+        int pending=0;
+        for (int i=0;i<view->node_count;++i) {
+            lw_node_t *node=&view->nodes[i];
+            if (!node->used || !node->visible || !node->fade_start) continue;
+            RECT changed=lw_pixel_rect(view,node->clip);
+            InvalidateRect(hwnd,&changed,FALSE);
+            if (now-node->fade_start >= (unsigned)node->style.transition_ms) node->fade_start=0;
+            else pending=1;
+        }
+        if (!pending) lw_motion_stop(view);
+        return 0;
+    }
+    if (message==WM_SETCURSOR && (HWND)wp==hwnd && LOWORD(lp)==HTCLIENT) {
+        POINT at;
+        if (view->dpi && GetCursorPos(&at) && ScreenToClient(hwnd,&at)) {
+            int hit=lw_hit(view,at.x*96/(int)view->dpi,at.y*96/(int)view->dpi);
+            if (hit>=0 && view->nodes[hit].style.cursor) {
+                SetCursor(LoadCursor(NULL,view->nodes[hit].style.cursor));return TRUE;
+            }
+        }
+    }
+    if (message==WM_SETTINGCHANGE) {
+        view->motion_enabled=FALSE;
+        SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&view->motion_enabled,0);
+        if (!view->motion_enabled) lw_motion_stop(view);
+        if(view->root>=0) lw_layout(view);
+    }
+    if (message==WM_SHOWWINDOW && !wp) {
+        lw_motion_stop(view);
+        for (int i=0;i<view->node_count;++i) view->nodes[i].fade_start=0;
+    }
     if(view->restricted&&(message==WM_CAPTURECHANGED||message==WM_CANCELMODE||message==WM_KILLFOCUS||(message==WM_SHOWWINDOW&&!wp))){view->restricted->selecting=0;view->dragging=0;}
     if(message==WM_CAPTURECHANGED||message==WM_CANCELMODE||message==WM_KILLFOCUS||(message==WM_SHOWWINDOW&&!wp)){
         ui_capabilities_human_invalidate(view->host,view);view->human_pressed_uid=0;view->native_click_uid=0;memset(&view->semantic_chain,0,sizeof(view->semantic_chain));if(view->pressed>=0){view->pressed=-1;lw_layout(view);}
@@ -1883,12 +2085,17 @@ static LRESULT lw_wnd_inner(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
     if (message == WM_PAINT) {
         PAINTSTRUCT ps;
         HDC dc = BeginPaint(hwnd, &ps), memory = CreateCompatibleDC(dc);
-        RECT client; HBITMAP bitmap; HGDIOBJ previous;
+        RECT client; HBITMAP bitmap; HGDIOBJ previous; void *pixels=NULL;
         GetClientRect(hwnd,&client);
-        bitmap = CreateCompatibleBitmap(dc,client.right > 0 ? client.right : 1,client.bottom > 0 ? client.bottom : 1);
+        int w=max(1,ps.rcPaint.right-ps.rcPaint.left),h=max(1,ps.rcPaint.bottom-ps.rcPaint.top);
+        bitmap = lw_paint_bitmap(dc,w,h,&pixels);
         previous = bitmap && memory ? SelectObject(memory,bitmap) : NULL;
-        lw_paint(view,previous ? memory : dc,client);
-        if (previous) { BitBlt(dc,0,0,client.right,client.bottom,memory,0,0,SRCCOPY); SelectObject(memory,previous); }
+        if (previous) SetViewportOrgEx(memory,-ps.rcPaint.left,-ps.rcPaint.top,NULL);
+        lw_paint(view,previous ? memory : dc,client,previous ? pixels : NULL,w);
+        if (previous) {
+            BitBlt(dc,ps.rcPaint.left,ps.rcPaint.top,w,h,memory,ps.rcPaint.left,ps.rcPaint.top,SRCCOPY);
+            SelectObject(memory,previous);
+        }
         if (bitmap) DeleteObject(bitmap); if (memory) DeleteDC(memory);
         EndPaint(hwnd, &ps); return 0;
     }
@@ -1922,6 +2129,7 @@ static ui_status_t lw_create_view(void *user, ui_host_t *host, void **out)
     view = (lw_view_t *)calloc(1, sizeof(*view));
     if (!view) return UI_STATUS_OUT_OF_MEMORY;
     view->backend = backend; view->host = host; view->dpi = 96;
+    SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&view->motion_enabled,0);
     view->root = view->focused = view->pressed = -1;view->scroll_focus=-1;view->keyboard_focus=1;
     view->trace_enabled=GetEnvironmentVariableA("UI_UX_TRACE",NULL,0)!=0;if(view->trace_enabled)QueryPerformanceFrequency(&view->trace_frequency);
     view->font = CreateFontW(-14, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
@@ -2334,14 +2542,15 @@ static ui_status_t lw_get_presentation(void *user,void *data,const char *id,ui_e
     for(i=0;i<v->node_count;++i)if(v->nodes[i].used&&!strcmp(v->nodes[i].id,id)){
         lw_node_t *n=&v->nodes[i];memset(out,0,sizeof(*out));out->size=sizeof(*out);out->rect=n->rect;out->clip=n->clip;
         out->visible=n->visible&&n->clip.width>0&&n->clip.height>0;out->enabled=!lw_disabled(v,i);out->focused=v->focused==i;
-        strcpy_s(out->text_utf8,sizeof(out->text_utf8),lw_input(n)?n->value:n->text);
+        if(n->kind==5)snprintf(out->text_utf8,sizeof(out->text_utf8),"%llu",(unsigned long long)n->image);
+        else strcpy_s(out->text_utf8,sizeof(out->text_utf8),lw_input(n)?n->value:n->text);
         out->text_overflow=n->natural_width>n->rect.width||n->natural_height>n->rect.height;
         return UI_STATUS_OK;
     }return UI_STATUS_NOT_FOUND;
 }
 static ui_status_t lw_capture(void *user,void *data,ui_pixel_buffer_t *out)
 {
-    lw_view_t *v=(lw_view_t *)data;uint64_t width,height,bytes;size_t stride;HDC dc;HBITMAP bitmap;HGDIOBJ old;void *bits;BITMAPINFO info={0};RECT r;uint32_t y,x;(void)user;
+    lw_view_t *v=(lw_view_t *)data;uint64_t width,height,bytes;size_t stride;HDC dc;HBITMAP bitmap;HGDIOBJ old;void *bits;RECT r;uint32_t y,x;(void)user;
     if(!v||!out||out->size<sizeof(*out))return UI_STATUS_INVALID_ARGUMENT;
     width=((uint64_t)v->width*v->dpi+48)/96;height=((uint64_t)v->height*v->dpi+48)/96;
     if(!width||!height||width>32767||height>32767||width*height>32u*1024u*1024u/4)return UI_STATUS_LIMIT_EXCEEDED;
@@ -2349,12 +2558,10 @@ static ui_status_t lw_capture(void *user,void *data,ui_pixel_buffer_t *out)
     if(stride<width*4||stride>SIZE_MAX/(size_t)height)return UI_STATUS_INVALID_ARGUMENT;
     bytes=(height-1)*stride+width*4;out->stride=stride;
     if(!out->pixels)return UI_STATUS_OK;if(bytes>out->capacity)return UI_STATUS_LIMIT_EXCEEDED;
-    info.bmiHeader.biSize=sizeof(info.bmiHeader);info.bmiHeader.biWidth=(LONG)width;info.bmiHeader.biHeight=-(LONG)height;
-    info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;info.bmiHeader.biCompression=BI_RGB;
     dc=CreateCompatibleDC(NULL);if(!dc)return UI_STATUS_PLATFORM_ERROR;
-    bitmap=CreateDIBSection(dc,&info,DIB_RGB_COLORS,&bits,NULL,0);if(!bitmap){DeleteDC(dc);return UI_STATUS_OUT_OF_MEMORY;}
+    bitmap=lw_paint_bitmap(dc,(int)width,(int)height,&bits);if(!bitmap){DeleteDC(dc);return UI_STATUS_OUT_OF_MEMORY;}
     old=SelectObject(dc,bitmap);r.left=r.top=0;r.right=(LONG)width;r.bottom=(LONG)height;
-    if(v->dirty)lw_layout(v);lw_paint(v,dc,r);GdiFlush();
+    if(v->dirty)lw_layout(v);lw_paint(v,dc,r,bits,(int)width);GdiFlush();
     for(y=0;y<height;++y)for(x=0;x<width;++x){uint8_t *src=(uint8_t *)bits+((size_t)y*(size_t)width+x)*4,*dst=out->pixels+(size_t)y*stride+(size_t)x*4;
         dst[0]=src[2];dst[1]=src[1];dst[2]=src[0];dst[3]=255;}
     SelectObject(dc,old);DeleteObject(bitmap);DeleteDC(dc);return UI_STATUS_OK;

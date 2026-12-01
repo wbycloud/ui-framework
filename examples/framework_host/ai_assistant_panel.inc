@@ -13,7 +13,11 @@ static int ai_assistant_enabled(host_window_t *s)
     SetLastError(ERROR_SUCCESS);
     wchar_t policy[4096];DWORD n2=GetEnvironmentVariableW(L"UI_AI_BR2_POLICY",policy,4096);
     if(n2||GetLastError()!=ERROR_ENVVAR_NOT_FOUND)enabled=0;
-    s->ai_general=enabled;return enabled;
+    s->ai_general=enabled;
+#ifndef UI_HOST_TEST
+    s->ai_unified=enabled;
+#endif
+    return enabled;
 }
 
 static ui_status_t ai_assistant_enable(host_window_t *s)
@@ -55,6 +59,59 @@ done:
     yyjson_doc_free(d);yyjson_doc_free(release);return status;
 }
 
+static const char assistant_revision_caption[]="继续修改当前草图 · 会发送本版预览和已选参考图";
+
+static int ai_assistant_can_revise(host_window_t *s)
+{
+    ui_ai_assistant_draft_t draft={0};draft.size=sizeof(draft);draft.version=1;
+    if(ui_ai_assistant_get_draft(s->ai,s->ai_run,&draft,NULL,0))return 0;
+    char *run=NULL;int live=!ui_ai_get_run(s->ai,s->ai_run,&run)&&run&&strstr(run,"\"terminal\":false");
+    ui_ai_release(run);return live;
+}
+
+static void ai_assistant_draft_clear(host_window_t *s)
+{
+    if(s->ai_draft_image)(void)ui_image_release(s->chrome_host,s->ai_draft_image);
+    s->ai_draft_image=0;s->ai_draft_generation=0;s->ai_draft_run[0]=s->ai_draft_hash[0]=0;
+}
+
+static void ai_assistant_draft_json(host_window_t *s,json_buffer_t *json)
+{
+    if(!s->ai_unified)return;
+    ui_ai_assistant_draft_t draft={0};draft.size=sizeof(draft);draft.version=1;
+    if(ui_ai_assistant_get_draft(s->ai,s->ai_run,&draft,NULL,0)){
+        ai_assistant_draft_clear(s);return;
+    }
+    if(!s->ai_draft_image||strcmp(s->ai_draft_run,s->ai_run)||strcmp(s->ai_draft_hash,draft.sha256)||
+       s->ai_draft_generation!=draft.generation){
+        ai_assistant_draft_clear(s);
+        void *png=malloc(draft.png_bytes);if(!png)return;
+        ui_status_t status=ui_ai_assistant_get_draft(s->ai,s->ai_run,&draft,png,draft.png_bytes);
+        if(!status)status=ui_image_load_png(s->chrome_host,png,draft.png_bytes,&s->ai_draft_image);
+        free(png);if(status)return;
+        s->ai_draft_generation=draft.generation;
+        strcpy_s(s->ai_draft_run,65,s->ai_run);strcpy_s(s->ai_draft_hash,65,draft.sha256);
+    }
+    ui_image_info_t info={0};info.size=sizeof(info);
+    if(ui_image_get_info(s->chrome_host,s->ai_draft_image,&info)){ai_assistant_draft_clear(s);return;}
+    json_format(json,",\"draftImage\":{\"id\":\"%llu\",\"generation\":\"%llu\",\"width\":%u,\"height\":%u,\"check\":%d}",
+        (unsigned long long)s->ai_draft_image,(unsigned long long)draft.generation,info.width,info.height,draft.visual_check);
+}
+
+static int ai_assistant_draft_displayed(host_window_t *s)
+{
+    if(!s->ai_draft_image||strcmp(s->ai_draft_run,s->ai_run))return 0;
+    ui_ai_assistant_draft_t draft={0};draft.size=sizeof(draft);draft.version=1;
+    if(ui_ai_assistant_get_draft(s->ai,s->ai_run,&draft,NULL,0)||draft.generation!=s->ai_draft_generation||
+       strcmp(draft.sha256,s->ai_draft_hash))return 0;
+    ui_element_presentation_t presented={0};presented.size=sizeof(presented);
+    char source[32];snprintf(source,sizeof(source),"%llu",(unsigned long long)s->ai_draft_image);
+    return !ui_web_view_get_presentation(s->view,"ai-draft-image",&presented)&&
+        presented.visible&&presented.rect.width>0&&presented.rect.height>0&&
+        presented.clip.width==presented.rect.width&&presented.clip.height==presented.rect.height&&
+        !strcmp(source,presented.text_utf8);
+}
+
 static void ai_assistant_json(host_window_t *s,json_buffer_t *json)
 {
     if(strcmp(s->ai_undo_run,s->ai_run)){strcpy_s(s->ai_undo_run,65,s->ai_run);s->ai_undo_node[0]=0;}
@@ -90,10 +147,22 @@ static void ai_assistant_json(host_window_t *s,json_buffer_t *json)
         if(control_run[0])(void)ui_ai_assistant_get(s->ai,control_run,&active);
     }
     if(active&&strstr(active,"\"control\":2")&&!strstr(active,"\"operation_task\""))s->assistant_manual=1;
-    json_format(json,",\"general\":%s,\"manual\":%s",s->ai_general?"true":"false",s->assistant_manual?"true":"false");
+    json_format(json,",\"general\":%s,\"manual\":%s,\"unified\":%s",s->ai_general?"true":"false",
+        s->assistant_manual?"true":"false",s->ai_unified?"true":"false");
+    if(s->ai_unified){
+        assistant_context_choice_t context={0};char caption[640];
+        if(ai_assistant_can_revise(s))strcpy_s(caption,sizeof(caption),assistant_revision_caption);
+        else (void)ai_composer_scope(s,&context,caption);
+        json_append(json,",\"composerScope\":");json_string(json,caption);
+        json_append(json,",\"composerWorkCandidate\":");json_string(json,context.adopted_source);
+        json_append(json,",\"composerWork\":");json_string(json,context.include_adopted?context.adopted_source:"");
+    }
     json_append(json,",\"assistantTask\":");json_append(json,state?state:"null");
+    ai_assistant_draft_json(s,json);
     json_append(json,",\"activeAssistant\":");json_append(json,active?active:"null");
     json_append(json,",\"undoNode\":");json_string(json,s->ai_undo_node);
+    json_format(json,",\"repairUnavailable\":%s",s->ai_repair_failed[0]&&
+        !strcmp(s->ai_repair_failed,s->ai_run)?"true":"false");
     json_append(json,",\"applicationCatalog\":");json_append(json,s->ai_general_catalog?s->ai_general_catalog:"null");
     assistant_submission_t *receipt=&s->ai_submission;
     json_format(json,",\"priceReady\":%s,\"submission\":{\"phase\":%d,\"checking\":%s,\"id\":",s->ai_price_ready?"true":"false",
@@ -102,7 +171,7 @@ static void ai_assistant_json(host_window_t *s,json_buffer_t *json)
     json_append(json,",\"attempt\":");json_string(json,receipt->attempt);
     json_append(json,",\"run\":");json_string(json,receipt->run);
     json_append(json,",\"message\":");json_string(json,receipt->message);
-    json_format(json,",\"operation\":%s",receipt->operation?"true":"false");
+    json_format(json,",\"operation\":%s,\"native\":%s",receipt->operation?"true":"false",receipt->native?"true":"false");
     json_append(json,",\"subject\":");json_string(json,receipt->choice?receipt->choices[receipt->choice-1].title:"");
     json_append(json,",\"choices\":[");
     if(receipt->phase==AI_SUBMIT_CHOOSE)for(unsigned i=0;i<receipt->count;++i){
@@ -110,13 +179,16 @@ static void ai_assistant_json(host_window_t *s,json_buffer_t *json)
         json_string(json,receipt->choices[i].title);
     }
     json_append(json,"]}");
+    json_format(json,",\"attachmentRevision\":%u,\"attachmentNotice\":",s->ai_attachment_revision);
+    json_string(json,s->ai_attachment_notice?s->ai_attachment_notice:"");
     json_append(json,",\"draftAttachments\":[");
     for(unsigned i=0;i<s->ai_attachment_count;++i){
         assistant_attachment_t *file=&s->ai_attachments[i];if(i)json_append(json,",");
         json_append(json,"{\"name\":");json_string(json,file->name);
         json_append(json,",\"media\":");json_string(json,file->media);
         json_append(json,",\"hash\":");json_string(json,file->hash);
-        json_format(json,",\"bytes\":%u,\"image\":\"%llu\",\"localOnly\":%s}",(unsigned)file->length,(unsigned long long)file->image,file->image?"true":"false");
+        json_format(json,",\"bytes\":%u,\"image\":\"%llu\",\"localOnly\":%s}",(unsigned)file->length,
+            (unsigned long long)file->image,file->image&&!s->ai_unified?"true":"false");
     }
     json_append(json,"]");ui_ai_release(state);ui_ai_release(active);
 }
@@ -127,35 +199,10 @@ static void ai_assistant_attachments_clear(host_window_t *s)
         if(s->ai_attachments[i].image)(void)ui_image_release(s->chrome_host,s->ai_attachments[i].image);
         free(s->ai_attachments[i].bytes);
     }
-    memset(s->ai_attachments,0,sizeof(s->ai_attachments));s->ai_attachment_count=0;
+    s->ai_attachment_notice=NULL;memset(s->ai_attachments,0,sizeof(s->ai_attachments));s->ai_attachment_count=0;
 }
 
-static ui_status_t ai_assistant_attach(host_window_t *s)
-{
-    if(s->ai_attachment_count==4)return UI_STATUS_LIMIT_EXCEEDED;
-    wchar_t path[4096]={0};OPENFILENAMEW dialog={0};dialog.lStructSize=sizeof(dialog);dialog.hwndOwner=s->hwnd;
-    dialog.lpstrFilter=L"文本与本地PNG\0*.txt;*.md;*.json;*.png\0\0";
-    dialog.lpstrFile=path;dialog.nMaxFile=4096;dialog.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;
-    if(!GetOpenFileNameW(&dialog))return CommDlgExtendedError()?UI_STATUS_PLATFORM_ERROR:UI_STATUS_CANCELLED;
-    FILE *f=_wfopen(path,L"rb");if(!f)return UI_STATUS_PLATFORM_ERROR;
-    unsigned char *bytes=malloc(256u*1024u+1);if(!bytes){fclose(f);return UI_STATUS_OUT_OF_MEMORY;}
-    size_t length=fread(bytes,1,256u*1024u+1,f);int complete=feof(f);fclose(f);
-    int image=length>=8&&!memcmp(bytes,"\x89PNG\r\n\x1a\n",8);
-    if(!complete||!length||length>(image?256u*1024u:16384u)||
-       (!image&&(memchr(bytes,0,length)||!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,(const char *)bytes,(int)length,NULL,0)))){
-        free(bytes);return UI_STATUS_LIMIT_EXCEEDED;
-    }
-    const wchar_t *name=wcsrchr(path,L'\\');name=name?name+1:path;
-    char *utf8=to_utf8(name);if(!utf8||strlen(utf8)>255){free(bytes);free(utf8);return UI_STATUS_INVALID_ARGUMENT;}
-    assistant_attachment_t file={0};strcpy_s(file.name,256,utf8);free(utf8);
-    strcpy_s(file.media,32,image?"image/png":"text/plain");file.bytes=bytes;file.length=length;
-    ui_ai_assistant_attachment_t snapshot={0};snapshot.size=sizeof(snapshot);snapshot.version=1;
-    snapshot.name_utf8=file.name;snapshot.media_type=file.media;snapshot.bytes=file.bytes;snapshot.byte_count=file.length;
-    ui_status_t identity=ui_ai_assistant_attachment_hash(&snapshot,file.hash);
-    if(identity){free(bytes);return identity;}
-    if(image){ui_status_t status=ui_image_load_png(s->chrome_host,bytes,length,&file.image);if(status){free(bytes);return status;}}
-    s->ai_attachments[s->ai_attachment_count++]=file;return UI_STATUS_OK;
-}
+#include "ai_composer_attachment.inc"
 
 static ui_status_t ai_assistant_snapshot_files(host_window_t *s)
 {
@@ -163,19 +210,27 @@ static ui_status_t ai_assistant_snapshot_files(host_window_t *s)
     char directory[4096];
     int n=snprintf(directory,sizeof(directory),"%s.attachments",s->ai_database_path);
     if(n<0||(size_t)n>=sizeof(directory))return UI_STATUS_LIMIT_EXCEEDED;
-    wchar_t wide[4096];if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,directory,-1,wide,4096))return UI_STATUS_INVALID_ARGUMENT;
-    if(!CreateDirectoryW(wide,NULL)&&GetLastError()!=ERROR_ALREADY_EXISTS)return UI_STATUS_PLATFORM_ERROR;
+    wchar_t path[4096],absolute[4096],owned[4096];
+    if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,directory,-1,path,4096))return UI_STATUS_INVALID_ARGUMENT;
+    DWORD length=GetFullPathNameW(path,4096,absolute,NULL);
+    if(!length||length>=4096)return UI_STATUS_LIMIT_EXCEEDED;
+    /* Content-addressed blob names can put an otherwise usable DB path past MAX_PATH. */
+    if(!wcsncmp(absolute,L"\\\\?\\",4))n=swprintf_s(owned,4096,L"%ls",absolute);
+    else if(!wcsncmp(absolute,L"\\\\",2))n=swprintf_s(owned,4096,L"\\\\?\\UNC\\%ls",absolute+2);
+    else n=swprintf_s(owned,4096,L"\\\\?\\%ls",absolute);
+    if(n<0||n+70>=4096)return UI_STATUS_LIMIT_EXCEEDED;
+    if(!CreateDirectoryW(owned,NULL)&&GetLastError()!=ERROR_ALREADY_EXISTS)return UI_STATUS_PLATFORM_ERROR;
     for(unsigned i=0;i<s->ai_attachment_count;++i){
-        assistant_attachment_t *file=&s->ai_attachments[i];char path[4096];
-        n=snprintf(path,sizeof(path),"%s/%s.blob",directory,file->hash);
-        if(n<0||(size_t)n>=sizeof(path))return UI_STATUS_LIMIT_EXCEEDED;
-        if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,path,-1,wide,4096))return UI_STATUS_INVALID_ARGUMENT;
-        HANDLE h=CreateFileW(wide,GENERIC_WRITE,0,NULL,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,NULL);DWORD error=GetLastError();
+        assistant_attachment_t *file=&s->ai_attachments[i];
+        if(swprintf_s(path,4096,L"%ls\\%hs.blob",owned,file->hash)<0)return UI_STATUS_LIMIT_EXCEEDED;
+        HANDLE h=CreateFileW(path,GENERIC_WRITE,0,NULL,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,NULL);DWORD error=GetLastError();
         if(h==INVALID_HANDLE_VALUE){
             if(error!=ERROR_FILE_EXISTS&&error!=ERROR_ALREADY_EXISTS)return UI_STATUS_PLATFORM_ERROR;
-            FILE *f=_wfopen(wide,L"rb");unsigned char *saved=malloc(file->length+1);
-            size_t count=f&&saved?fread(saved,1,file->length+1,f):0;
-            int same=count==file->length&&saved&&!memcmp(saved,file->bytes,count);if(f)fclose(f);free(saved);
+            h=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,NULL);
+            unsigned char *saved=malloc(file->length+1);DWORD count=0;
+            int same=h!=INVALID_HANDLE_VALUE&&saved&&ReadFile(h,saved,(DWORD)file->length+1,&count,NULL)&&
+                count==file->length&&!memcmp(saved,file->bytes,count);
+            if(h!=INVALID_HANDLE_VALUE)CloseHandle(h);free(saved);
             if(!same)return UI_STATUS_VALIDATION_FAILED;
             continue;
         }
@@ -226,6 +281,19 @@ static ui_status_t ai_assistant_propose(host_window_t *s,host_action_t *action,c
     if(choice){
         status=ai_context_scope(s,choice,pd,allowed,reads,fixed,&projection);
         if(status)goto done;
+        if(choice->operation[0]&&!s->ai_submission.native){
+            ui_app_instance_info_t app;
+            assistant_submission_t *receipt=&s->ai_submission;
+            if(!get_instance(s,reads[0].instance_id,&app)||app.closing){status=UI_STATUS_VALIDATION_FAILED;goto done;}
+            status=ui_ai_operation_preflight(app.host,choice->operation,reads,
+                receipt->readiness_hint,sizeof(receipt->readiness_hint));
+            if(status){
+                if(receipt->readiness_hint[0])receipt->message=receipt->readiness_hint;
+                else if(status!=UI_STATUS_VALIDATION_FAILED)
+                    receipt->message="当前应用尚未就绪。请检查此标签的编辑状态。草稿已保留。";
+                goto done;
+            }
+        }
         count=1;
     }else if(technical)projection=ai_panel_edit_string(action->params,"projection");
     else projection=_strdup("{\"capabilities\":[],\"fields\":[]}");
@@ -263,8 +331,44 @@ static int ai_assistant_action(host_window_t *s,host_action_t *a)
     if(!strcmp(a->action,"ai-model-catalog")){
         char *catalog=NULL;status=s->ai_development?ui_ai_assistant_catalog(s->ai,read_id(a->id),&catalog):UI_STATUS_PERMISSION_DENIED;
         if(!status){replace_text(&s->ai_general_catalog,catalog);}ui_ai_release(catalog);
-    }else if(!strcmp(a->action,"ai-assistant-propose")){ai_assistant_submit(s,a);schedule_refresh(s);return 1;}
+    }else if(!strcmp(a->action,"ai-assistant-propose")){
+        if(!s->ai_unified){ai_assistant_submit(s,a);schedule_refresh(s);}
+        return 1;
+    }
     else if(!strcmp(a->action,"ai-assistant-submission-check")){ai_assistant_submission_check(s,a);schedule_refresh(s);return 1;}
+    else if(!strcmp(a->action,"ai-toggle-adopted-work")){
+        assistant_context_choice_t context={0};char caption[640];
+        if(s->ai_unified&&assistant_visible(s)&&!ai_assistant_can_revise(s)&&a->id&&
+           ai_composer_scope(s,&context,caption)&&context.adopted_source[0]&&!strcmp(a->id,context.adopted_source)){
+            strcpy_s(s->ai_excluded_adopted,65,context.include_adopted?context.adopted_source:"");
+            ai_projection_invalidate(s);++s->ai_projection_generation;schedule_refresh(s);
+        }
+        return 1;
+    }
+    else if(!strcmp(a->action,"ai-discard-draft")){
+        uint64_t generation=read_id(a->token);
+        if(a->id&&!strcmp(a->id,s->ai_run)&&!strcmp(s->ai_draft_run,s->ai_run)&&
+           generation==s->ai_draft_generation&&!ui_ai_assistant_discard_draft(s->ai,s->ai_run,generation)){
+            ai_assistant_draft_clear(s);ai_projection_invalidate(s);++s->ai_projection_generation;
+        }
+        schedule_refresh(s);return 1;
+    }
+    else if(!strcmp(a->action,"ai-operation-repair")){
+        if(a->id&&s->ai_run[0]&&!strcmp(a->id,s->ai_run)){
+            char run[65];s->ai_repair_failed[0]=0;
+            status=s->assistant_manual?UI_STATUS_PERMISSION_DENIED:
+                ui_ai_assistant_repair_propose(s->ai,a->id,run);
+            if(status)strcpy_s(s->ai_repair_failed,65,s->ai_run);
+            else{
+                strcpy_s(s->ai_run,65,run);
+                free(s->ai_stored_run);s->ai_stored_run=NULL;s->ai_stored_id[0]=0;
+                s->ai_query_pending=0;replace_text(&s->ai_query_error,"");
+                ai_projection_invalidate(s);++s->ai_projection_generation;
+            }
+            schedule_refresh(s);
+        }
+        return 1;
+    }
     else if(!strcmp(a->action,"ai-assistant-technical-propose"))status=s->ai_development?ai_assistant_propose(s,a,NULL,1):UI_STATUS_PERMISSION_DENIED;
     else if(!strcmp(a->action,"ai-attachment-add"))status=ai_assistant_attach(s);
     else if(!strcmp(a->action,"ai-attachment-clear")){ai_assistant_attachments_clear(s);status=UI_STATUS_OK;}
@@ -339,16 +443,36 @@ static void ai_assistant_undo_bindings(host_window_t *s)
     }
 }
 
+static ui_status_t ai_assistant_draft_check(void *data,const char *run,const char *hash,uint64_t generation)
+{
+    host_window_t *s=data;ui_element_presentation_t adopt={0};adopt.size=sizeof(adopt);
+    if(s->exiting||!assistant_visible(s)||!s->ai_display_valid||generation!=s->ai_display_generation||
+       s->ai_projection_generation!=s->ai_projection_rendered||strcmp(run,s->ai_run)||
+       strcmp(run,s->ai_preview_run)||strcmp(hash,s->ai_preview_hash)||!ai_projection_marker(s)||
+       !ai_assistant_draft_displayed(s)||
+       ui_web_view_get_presentation(s->view,"ai-draft-adopt",&adopt)||!adopt.visible||!adopt.enabled)
+        return UI_STATUS_PERMISSION_DENIED;
+    return UI_STATUS_OK;
+}
+
 static void ai_assistant_bindings(host_window_t *s)
 {
     if(!s->ai||!s->ai_general||!s->view)return;
+    if(s->ai_unified&&!s->ai_send_binding){
+        ui_ai_assistant_send_binding_t send={0};
+        send.size=sizeof(send);send.version=1;send.view=s->view;send.control_id="ai-model-propose";
+        send.submit=ai_assistant_native_submit;send.user_data=s;
+        (void)ui_ai_assistant_bind_light_send(s->ai,&send,&s->ai_send_binding);
+    }
     char *disclosure=NULL;ui_status_t status=ui_ai_assistant_get_disclosure(s->ai,s->ai_run,&disclosure);
     yyjson_doc *current=!status&&disclosure?yyjson_read(disclosure,strlen(disclosure),0):NULL;
     yyjson_val *display=yyjson_doc_get_root(current);
     int plan=yyjson_is_str(yyjson_obj_get(display,"finite_plan"))||yyjson_is_true(yyjson_obj_get(display,"operation_review"));
     const char *current_hash=current?yyjson_get_str(yyjson_obj_get(yyjson_doc_get_root(current),"binding_hash")):NULL;
-    int valid=plan&&current_hash&&!strcmp(current_hash,s->ai_preview_hash)&&s->ai_preview_ready&&
-        ai_model_display_check(s,s->ai_run,current_hash,s->ai_display_generation)==UI_STATUS_OK;
+    int draft=yyjson_is_str(yyjson_obj_get(display,"draft_hash"));
+    ui_ai_model_display_check_fn check=draft?ai_assistant_draft_check:ai_model_display_check;
+    int valid=plan&&current_hash&&!strcmp(current_hash,s->ai_preview_hash)&&
+        check(s,s->ai_run,current_hash,s->ai_display_generation)==UI_STATUS_OK;
     yyjson_doc_free(current);
     int same=valid&&!strcmp(s->ai_preview_hash,s->ai_assistant_binding_hash)&&s->ai_assistant_generation==s->ai_display_generation;
     if(s->ai_assistant_binding&&!same){
@@ -358,9 +482,9 @@ static void ai_assistant_bindings(host_window_t *s)
     if(valid&&!s->ai_assistant_binding){
         ui_ai_assistant_display_binding_t d={0};d.size=sizeof(d);d.version=1;
         d.binding.size=sizeof(d.binding);d.binding.version=1;d.binding.view=s->view;
-        d.binding.control_id="ai-model-confirm";d.binding.run_id=s->ai_run;d.binding.node_id="";
+        d.binding.control_id=draft?"ai-draft-adopt":"ai-model-confirm";d.binding.run_id=s->ai_run;d.binding.node_id="";
         d.binding.binding_hash=s->ai_preview_hash;d.binding.action=UI_AI_GRAPH_CONFIRM;
-        d.generation=s->ai_display_generation;d.check=ai_model_display_check;d.user_data=s;
+        d.generation=s->ai_display_generation;d.check=check;d.user_data=s;
         if(!ui_ai_assistant_bind_light_display(s->ai,&d,&s->ai_assistant_binding)){
             strcpy_s(s->ai_assistant_binding_hash,65,s->ai_preview_hash);s->ai_assistant_generation=s->ai_display_generation;
         }
@@ -389,6 +513,7 @@ static void ai_assistant_tick(host_window_t *s)
 
 static void ai_assistant_free(host_window_t *s)
 {
+    ai_assistant_draft_clear(s);
     yyjson_doc_free(s->ai_release);s->ai_release=NULL;
     ai_assistant_attachments_clear(s);free(s->ai_general_catalog);free(s->ai_database_path);free(s->ai_general_state);free(s->ai_general_active);s->ai_general_state=s->ai_general_active=NULL;
     s->ai_general_catalog=s->ai_database_path=NULL;

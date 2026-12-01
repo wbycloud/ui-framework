@@ -5,7 +5,7 @@
 #include <winhttp.h>
 #include <wincred.h>
 #include <commctrl.h>
-typedef struct am_binding {struct am_binding *next;ui_ai_service_t *service;ui_web_view_t *view;HWND window;uint64_t id;int used,action,pressed;uint32_t modifiers;char control[128],run[65],hash[65];ui_ai_model_display_check_fn display_check;void *display_data;uint64_t display_generation;} am_binding_t;
+typedef struct am_binding {struct am_binding *next;ui_ai_service_t *service;ui_web_view_t *view;HWND window;uint64_t id;int used,action,pressed;uint32_t modifiers;char control[128],run[65],hash[65];ui_ai_model_display_check_fn display_check;void *display_data;uint64_t display_generation;ui_status_t (*composer_submit)(void *);void *composer_data;} am_binding_t;
 typedef struct am_credential_status {
  char stage[24],error[64],entry[32];int dialog,opened,submitted,written,config_saved,readable;
  unsigned observed;DWORD prompt_code,write_code,config_code,read_code;uint64_t revision;

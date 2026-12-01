@@ -35,7 +35,9 @@ typedef struct ui_ai_assistant_request {
      * Per-target fields restrict read-tool results as well as specialist evidence.
      * An optional application operation uses [{"operation":"registered-id"}],
      * one fixed write target, empty history/projection and no attachments or parent.
-     * Approval of model disclosure and approval of this operation are separate. */
+     * The trusted composer can additionally name adopted_run for the current
+     * verified artwork from ui_ai_assistant_adopted_source. This starts a new
+     * task and conveys no action approval. */
     const char *permissions_json;
     const ui_ai_assistant_attachment_t *attachments;
     size_t attachment_count;
@@ -64,16 +66,65 @@ typedef struct ui_ai_assistant_undo_binding {
     void *user_data;
 } ui_ai_assistant_undo_binding_t;
 
+typedef struct ui_ai_assistant_send_binding {
+    uint32_t size, version;
+    ui_web_view_t *view;
+    const char *control_id;
+    /* Called on the UI thread only for a qualified operation of this control.
+     * Submit at most one proposal from the displayed draft and visible scope. */
+    ui_status_t (*submit)(void *user_data);
+    void *user_data;
+} ui_ai_assistant_send_binding_t;
+
 UI_API ui_status_t ui_ai_assistant_enable(ui_ai_service_t *, const ui_ai_assistant_policy_t *);
 UI_API ui_status_t ui_ai_assistant_catalog(ui_ai_service_t *, uint64_t instance_id, char **json);
-/* Pure bounded identity check. Caller owns any durable local blob/preview. PNG
- * stays local-only. Text bytes are copied into the admitted task snapshot. */
+/* Pure bounded identity check. Caller owns any durable local blob/preview.
+ * Text bytes are copied into the admitted task snapshot. A native composer can
+ * explicitly attach PNG bytes to a vision request, up to 48 KiB per image. */
 UI_API ui_status_t ui_ai_assistant_attachment_hash(const ui_ai_assistant_attachment_t *, char sha256[65]);
 /* Zero targets submit a text conversation on the same assistant. Use an empty
  * permissions array and empty capability and field projections. Only explicitly
- * selected history and text attachments are included; PNG stays local. The same
- * disclosure confirmation and request controls apply, with no tools exposed. */
+ * selected history and attachments are included. PNG stays local for the legacy
+ * confirmation path. The trusted composer can send selected PNGs with no tools. */
 UI_API ui_status_t ui_ai_assistant_propose(ui_ai_service_t *, const ui_ai_assistant_request_t *, char run_id[65]);
+/* In the callback, the first proposal consumes the gesture and may send after
+ * its durable acceptance. Uses ui_ai_model_unbind for the returned binding. */
+UI_API ui_status_t ui_ai_assistant_bind_light_send(ui_ai_service_t *,const ui_ai_assistant_send_binding_t *,uint64_t *);
+/* Provider support for the configured model and local metering profile. Each
+ * proposed request must still satisfy the normal metering and transport gates. */
+UI_API ui_status_t ui_ai_assistant_vision_supported(ui_ai_service_t *,int *supported);
+/* Read the live source identity for an operation opted into adopted revisions.
+ * NOT_FOUND means no retained matching adoption. VALIDATION_FAILED means the
+ * last adoption of this object has a different revision. No authority is issued. */
+UI_API ui_status_t ui_ai_assistant_adopted_source(ui_ai_service_t *,const ui_cap_target_v2_t *,
+    const char *operation_id,char run_id[65]);
+typedef enum ui_ai_draft_check {
+    UI_AI_DRAFT_UNCHECKED=0, UI_AI_DRAFT_CHECKING=1, UI_AI_DRAFT_CHECKED=2
+} ui_ai_draft_check_t;
+typedef struct ui_ai_assistant_draft {
+    uint32_t size,version;
+    uint64_t generation;
+    size_t png_bytes;
+    ui_ai_draft_check_t visual_check;
+    char sha256[65];
+} ui_ai_assistant_draft_t;
+/* Read or copy the live preview. The caller owns its output buffer. A NULL
+ * buffer queries length and identity. No data or authority revives on reopen. */
+UI_API ui_status_t ui_ai_assistant_get_draft(ui_ai_service_t *,const char *run_id,
+    ui_ai_assistant_draft_t *,void *png,size_t capacity);
+/* The live composer's actual initial request, after disclosure was saved.
+ * Read-only, owned by the caller via ui_ai_release. Unavailable after reopen. */
+UI_API ui_status_t ui_ai_assistant_inspect_request(ui_ai_service_t *,const char *run_id,char **json);
+/* A revision consumes a qualified composer gesture for this exact draft.
+ * Network delivery and results are asynchronous on the root task. */
+UI_API ui_status_t ui_ai_assistant_revise_draft(ui_ai_service_t *,const char *run_id,
+    uint64_t generation,const char *instruction_utf8);
+UI_API ui_status_t ui_ai_assistant_discard_draft(ui_ai_service_t *,const char *run_id,uint64_t generation);
+/* Prepare an unconfirmed local repair of a live, failed first-round operation.
+ * The service keeps the original response and fixed target. No model request
+ * is sent. Adopting the repair and executing the action each need trusted
+ * confirmation of their complete displayed scope. */
+UI_API ui_status_t ui_ai_assistant_repair_propose(ui_ai_service_t *, const char *failed_run_id, char run_id[65]);
 UI_API ui_status_t ui_ai_assistant_get(ui_ai_service_t *, const char *run_id, char **json);
 UI_API ui_status_t ui_ai_assistant_get_disclosure(ui_ai_service_t *, const char *run_id, char **json);
 UI_API ui_status_t ui_ai_assistant_control(ui_ai_service_t *, const char *run_id, ui_ai_assistant_control_t);

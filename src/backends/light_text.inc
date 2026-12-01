@@ -153,7 +153,7 @@ static void lw_text_paint(lw_view_t *view,lw_node_t *n,HDC dc,RECT rect)
     int saved=0;
     int height=lw_line_height(view,n),x=rect.left+lw_pixel(5,view->dpi)-n->text_scroll_x,y=rect.top+lw_pixel(4,view->dpi)-n->text_scroll_y;
     if(n->kind==4){saved=SaveDC(dc);rect=lw_pixel_rect(view,n->viewport);IntersectClipRect(dc,rect.left,rect.top,rect.right,rect.bottom);x=rect.left-n->text_scroll_x;y=rect.top-n->text_scroll_y;}
-    if(!w){if(saved)RestoreDC(dc,saved);return;}if(n->font)SelectObject(dc,n->font);SetTextColor(dc,lw_rgb(n->disabled?0x8490a0:n->style.color));
+    if(!w){if(saved)RestoreDC(dc,saved);return;}if(n->font)SelectObject(dc,n->font);SetTextColor(dc,lw_rgb(n->style.color));
     do{SCRIPT_STRING_ANALYSIS a;end=start;while(w[end]&&w[end]!=L'\n')++end;
         a=lw_shape(dc,w+start,end-start);if(a){int a_sel=sel_a>start?sel_a-start:0,b_sel=sel_b<end?sel_b-start:end-start;
             if(a_sel>end-start)a_sel=end-start;if(b_sel<0)b_sel=0;if(b_sel<a_sel)b_sel=a_sel;

@@ -87,6 +87,9 @@ UI_API ui_status_t ui_capability_discover_v2(
     uint64_t *generation, char **page_json);
 UI_API ui_status_t ui_capability_describe_v2(
     ui_host_t *, const char *capability_id, char **json);
+/* UI-thread snapshot of P4 edit ownership for this exact registered resource.
+ * Includes prepared, leased and unknown-held edits until actual release. */
+UI_API ui_status_t ui_capability_resource_edit_held(ui_host_t *,const ui_cap_resource_ref_v2_t *,int *held);
 UI_API ui_status_t ui_capability_resource_ref_v2(
     ui_host_t *, const char *resource_id, ui_cap_resource_ref_v2_t *);
 UI_API ui_status_t ui_capability_complete_v2(

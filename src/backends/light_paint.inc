@@ -1,0 +1,70 @@
+/* The window and the capture API both paint into a top-down 32-bit DIB.
+   Keep GDI text at device resolution and blend only the geometric edges. */
+static unsigned lw_curve_coverage(double x, double y, int radius)
+{
+    double dx, dy, d2, r = radius;
+    if (x < 0 || y < 0) return 0;
+    if (x >= r || y >= r) return 255;
+    dx = r - x; dy = r - y; d2 = dx * dx + dy * dy;
+    if (d2 <= (r - .5) * (r - .5)) return 255;
+    if (d2 >= (r + .5) * (r + .5)) return 0;
+    return (unsigned)((r + .5 - sqrt(d2)) * 255.0 + .5);
+}
+
+static unsigned lw_mix_rgb(unsigned a, unsigned b, unsigned weight)
+{
+    unsigned result = 0;
+    for (int shift = 0; shift <= 16; shift += 8) {
+        unsigned v = ((a >> shift) & 255) * (255 - weight) + ((b >> shift) & 255) * weight;
+        result |= ((v + 127) / 255) << shift;
+    }
+    return result;
+}
+
+static void lw_round_box(HDC dc, uint32_t *pixels, int stride, RECT rect, RECT clip,
+                         int radius, int border, unsigned stroke, int filled, unsigned fill)
+{
+    RECT area, bounds;
+    POINT origin={0,0};
+    int width = rect.right - rect.left, height = rect.bottom - rect.top;
+    if (GetClipBox(dc,&bounds) == ERROR || !IntersectRect(&area,&rect,&clip) ||
+        !IntersectRect(&area,&area,&bounds)) return;
+    radius = min(radius, min(width, height) / 2);
+    GetViewportOrgEx(dc,&origin);
+    GdiFlush();
+    for (int y = area.top; y < area.bottom; ++y) {
+        uint32_t *row = pixels + (size_t)(y+origin.y) * stride;
+        int dy = min(y - rect.top, rect.bottom - 1 - y);
+        int edge = dy < radius ? max(radius, border) : border;
+        int solid_start = max(area.left, rect.left + edge);
+        int solid_end = min(area.right, rect.right - edge);
+        for (int x = area.left; x < area.right;) {
+            if (x == solid_start && solid_end > x) {
+                if (dy < border || filled) {
+                    unsigned color = dy < border ? stroke : fill;
+                    for (; x < solid_end; ++x) row[x+origin.x] = color;
+                } else x = solid_end;
+                continue;
+            }
+            double dx = min(x - rect.left, rect.right - 1 - x) + .5;
+            unsigned outer = lw_curve_coverage(dx, dy + .5, radius);
+            unsigned inner = border ? lw_curve_coverage(dx - border, dy + .5 - border, max(0,radius - border)) : outer;
+            unsigned rim = outer - min(outer,inner), body = filled ? min(outer,inner) : 0;
+            if (rim + body) {
+                unsigned color = !rim ? fill : !body ? stroke : lw_mix_rgb(stroke,fill,255 * body / (body + rim));
+                uint32_t *dst=&row[x+origin.x];
+                *dst = rim + body == 255 ? color : lw_mix_rgb(*dst,color,rim + body);
+            }
+            ++x;
+        }
+    }
+}
+
+static HBITMAP lw_paint_bitmap(HDC dc, int width, int height, void **pixels)
+{
+    BITMAPINFO info = {0};
+    info.bmiHeader.biSize = sizeof(info.bmiHeader);
+    info.bmiHeader.biWidth = width; info.bmiHeader.biHeight = -height;
+    info.bmiHeader.biPlanes = 1; info.bmiHeader.biBitCount = 32;
+    return CreateDIBSection(dc,&info,DIB_RGB_COLORS,pixels,NULL,0);
+}

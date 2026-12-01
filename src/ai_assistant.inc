@@ -9,10 +9,16 @@ static int as_hash(const char *s)
 
 static void as_free(ui_ai_service_t *s,as_run_t *a)
 {
-    (void)s;
     if(!a)return;
     free(a->scope);
     free(a->attachments);
+    for(unsigned i=0;i<a->reference_count;++i)free(a->reference_images[i]);
+    if(a->operation){
+        free(a->operation->png);
+        free(a->operation->adopted_context);
+        free(a->operation->adopted_image);
+        ai_graph_free(s,a->operation->draft_commit);
+    }
     free(a->operation);
     free(a);
 }
@@ -151,7 +157,57 @@ ui_status_t ui_ai_assistant_attachment_hash(const ui_ai_assistant_attachment_t *
     return ui_cap_hash_bytes(v->bytes,v->byte_count,out);
 }
 
-static char *as_attachments(const ui_ai_assistant_request_t *q)
+static char *as_png_url(const void *bytes,size_t length)
+{
+    static const char base64[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    static const char prefix[]="data:image/png;base64,";
+    if(!length||length>UI_AI_PREVIEW_PNG_BYTES)return NULL;
+    char *url=malloc(sizeof(prefix)+4*((length+2)/3));
+    if(!url)return NULL;
+    memcpy(url,prefix,sizeof(prefix)-1);
+    char *out=url+sizeof(prefix)-1;const unsigned char *data=bytes;
+    for(size_t i=0;i<length;i+=3){
+        unsigned value=(unsigned)data[i]<<16;
+        if(i+1<length)value|=(unsigned)data[i+1]<<8;
+        if(i+2<length)value|=data[i+2];
+        *out++=base64[value>>18];*out++=base64[(value>>12)&63];
+        *out++=i+1<length?base64[(value>>6)&63]:'=';
+        *out++=i+2<length?base64[value&63]:'=';
+    }
+    *out=0;return url;
+}
+
+static int as_native_input(yyjson_mut_doc *d,yyjson_mut_val *items,as_run_t *a,const char *text,const char *draft)
+{
+    yyjson_mut_val *item=yyjson_mut_obj(d);
+    if(!item||!yyjson_mut_obj_add_str(d,item,"role","user"))return 0;
+    unsigned images=a?a->reference_count:0;
+    if(!images&&!draft)
+        return yyjson_mut_obj_add_strcpy(d,item,"content",text)&&yyjson_mut_arr_add_val(items,item);
+    yyjson_mut_val *parts=yyjson_mut_obj_add_arr(d,item,"content"),*part=yyjson_mut_obj(d);
+    int ok=parts&&part&&yyjson_mut_obj_add_str(d,part,"type","input_text")&&
+        yyjson_mut_obj_add_strcpy(d,part,"text",text)&&yyjson_mut_arr_add_val(parts,part);
+    for(unsigned i=0;ok&&i<images+(draft!=NULL);++i){
+        part=yyjson_mut_obj(d);
+        ok=part&&yyjson_mut_obj_add_str(d,part,"type","input_image")&&
+            yyjson_mut_obj_add_strcpy(d,part,"image_url",i<images?a->reference_images[i]:draft)&&
+            yyjson_mut_obj_add_str(d,part,"detail","low")&&yyjson_mut_arr_add_val(parts,part);
+    }
+    return ok&&yyjson_mut_arr_add_val(items,item);
+}
+
+ui_status_t ui_ai_assistant_vision_supported(ui_ai_service_t *s,int *supported)
+{
+    if(supported)*supported=0;
+    if(!ai_ui(s)||!supported)return UI_STATUS_INVALID_ARGUMENT;
+    EnterCriticalSection(&s->lock);
+    *supported=s->phase==UI_AI_READY&&!s->close_requested&&!s->store_failed&&s->model_config&&
+        s->model_config->ready&&!strcmp(s->model_config->model,"deepseek-flash")&&
+        s->assistant_policy&&as_policy_ready(s->assistant_policy);
+    LeaveCriticalSection(&s->lock);return UI_STATUS_OK;
+}
+
+static char *as_attachments(const ui_ai_assistant_request_t *q,as_run_t *assistant)
 {
     if(q->attachment_count>AS_ATTACHMENTS||(q->attachment_count&&!q->attachments))return NULL;
     yyjson_mut_doc *d=yyjson_mut_doc_new(NULL);yyjson_mut_val *a=d?yyjson_mut_arr(d):NULL;
@@ -168,8 +224,16 @@ static char *as_attachments(const ui_ai_assistant_request_t *q)
         yyjson_mut_obj_add_strcpy(d,o,"media_type",v->media_type);
         yyjson_mut_obj_add_uint(d,o,"bytes",v->byte_count);
         yyjson_mut_obj_add_strcpy(d,o,"sha256",hash);
-        yyjson_mut_obj_add_bool(d,o,"local_only",image!=0);
+        int send_image=image&&assistant->composer_send;
+        yyjson_mut_obj_add_bool(d,o,"local_only",image&&!send_image);
         if(!image)yyjson_mut_obj_add_strncpy(d,o,"text",v->bytes,v->byte_count);
+        if(send_image){
+            if(assistant->reference_count==3){yyjson_mut_doc_free(d);return NULL;}
+            char *url=as_png_url(v->bytes,v->byte_count);
+            if(!url){yyjson_mut_doc_free(d);return NULL;}
+            assistant->reference_images[assistant->reference_count++]=url;
+            assistant->reference_bytes+=strlen(url)+1;
+        }
         yyjson_mut_arr_add_val(a,o);
     }
     char *result=yyjson_mut_write(d,0,NULL);yyjson_mut_doc_free(d);return result;
@@ -245,6 +309,8 @@ static char *as_scope(ui_ai_service_t *s,const ui_ai_assistant_request_t *q)
     yyjson_doc_free(permissions);yyjson_mut_doc_free(d);return result;
 }
 
+#include "ai_operation_adopted.inc"
+
 static ui_status_t ao_scope(ui_ai_service_t *s,const ui_ai_assistant_request_t *q,as_run_t *a)
 {
     const char *raw=q->permissions_json;
@@ -252,17 +318,19 @@ static ui_status_t ao_scope(ui_ai_service_t *s,const ui_ai_assistant_request_t *
     yyjson_val *list=yyjson_doc_get_root(d),*entry=yyjson_arr_get(list,0);
     yyjson_val *operation=yyjson_obj_get(entry,"operation");
     if(!operation){yyjson_doc_free(d);return UI_STATUS_OK;}
-    const char *name=yyjson_get_str(operation);
+    yyjson_val *adopted=yyjson_obj_get(entry,"adopted_run");
+    const char *name=yyjson_get_str(operation),*source=yyjson_get_str(adopted);
     const ui_cap_target_v2_t *target=q->targets;
     ui_status_t status=UI_STATUS_VALIDATION_FAILED;
     if(name&&strlen(name)==yyjson_get_len(operation)&&ai_text(name,64,0)&&q->target_count==1&&
-       yyjson_arr_size(list)==1&&yyjson_obj_size(entry)==1&&!q->attachment_count&&
+       yyjson_arr_size(list)==1&&yyjson_obj_size(entry)==(adopted?2u:1u)&&(!q->attachment_count||a->composer_send)&&
+       (!adopted||(a->composer_send&&source&&strlen(source)==yyjson_get_len(adopted)&&ai_id(source)))&&
        (!q->parent_run_id||!*q->parent_run_id)&&q->task.history_selection_json&&!strcmp(q->task.history_selection_json,"[]")&&
        q->task.disclosure_projection_json&&!strcmp(q->task.disclosure_projection_json,"{\"capabilities\":[],\"fields\":[]}")&&
        ag_target_shape(target)&&!strcmp(target->scope_json,"{\"access\":\"write\"}")){
-        ui_app_instance_info_t app;
+        ui_app_instance_info_t app;int check_readiness=0;
         status=ag_app(s,target,&app);
-        if(!status)status=ui_cap_operation_get(app.host,name,&a->scope);
+        if(!status)status=ui_cap_operation_get(app.host,name,&a->scope,&check_readiness);
         yyjson_doc *spec=a->scope?yyjson_read(a->scope,strlen(a->scope),0):NULL;
         yyjson_val *root=yyjson_doc_get_root(spec);
         if(!status&&!yyjson_equals_str(yyjson_obj_get(root,"resource"),target->resource.resource_id))status=UI_STATUS_VALIDATION_FAILED;
@@ -270,13 +338,36 @@ static ui_status_t ao_scope(ui_ai_service_t *s,const ui_ai_assistant_request_t *
             a->operation=calloc(1,sizeof(*a->operation));
             if(!a->operation)status=UI_STATUS_OUT_OF_MEMORY;
             else{
-                a->operation->limit=(unsigned)yyjson_get_uint(yyjson_obj_get(root,"max_actions"));
+                a->operation->check_readiness=check_readiness;
+                if(a->composer_send)
+                    (void)ui_ai_operation_preview_supported(app.host,name,&a->operation->preview);
+                strcpy_s(a->operation->id,sizeof(a->operation->id),name);
+                a->operation->limit=a->operation->preview?1u:(unsigned)yyjson_get_uint(yyjson_obj_get(root,"max_actions"));
                 strcpy_s(a->operation->revision,128,target->expected_revision);
+                const char *replacement=yyjson_get_str(yyjson_obj_get(root,"adopted_revision_action"));
+                if(replacement)status=ao_scope_actions(a,spec,replacement,adopted!=NULL);
+                if(!status&&adopted)status=replacement&&a->operation->preview?
+                    ao_copy_adoption(s,a->operation,target,source):UI_STATUS_PERMISSION_DENIED;
             }
         }
         yyjson_doc_free(spec);
     }
     yyjson_doc_free(d);return status;
+}
+
+static ui_status_t as_submit_prepared(ui_ai_service_t *s,const char *parent,
+                                     const ui_ai_real_task_t *task,as_run_t *a,char out[65])
+{
+    a->bytes=sizeof(*a)+strlen(a->scope)+strlen(a->attachments)+2+a->reference_bytes;
+    if(a->operation){
+        a->bytes+=sizeof(*a->operation);
+        if(a->operation->adopted_context)a->bytes+=strlen(a->operation->adopted_context)+strlen(a->operation->adopted_image)+2;
+    }
+    a->stage=AS_PLANNING;
+    int owned=0;
+    ui_status_t status=am_propose_common(s,parent,task,out,a,&owned);
+    if(!owned)as_free(s,a);
+    return status;
 }
 
 ui_status_t ui_ai_assistant_propose(ui_ai_service_t *s,const ui_ai_assistant_request_t *q,char out[65])
@@ -290,9 +381,11 @@ ui_status_t ui_ai_assistant_propose(ui_ai_service_t *s,const ui_ai_assistant_req
     ++s->methods;
     as_run_t *a=calloc(1,sizeof(*a));ui_status_t status=UI_STATUS_OUT_OF_MEMORY;
     if(!a)goto done;
+    a->composer_send=s->assistant_send_gesture;
+    s->assistant_send_gesture=0;
     status=ao_scope(s,q,a);if(status)goto done;
     if(!a->operation)a->scope=as_scope(s,q);
-    a->attachments=as_attachments(q);
+    a->attachments=as_attachments(q,a);
     if(!a->scope||!a->attachments){status=UI_STATUS_VALIDATION_FAILED;goto done;}
     ui_ai_task_request_t binding={0};binding.targets=q->task.targets;binding.target_count=q->task.target_count;
     status=ai_targets_check(s,&binding,1);if(status)goto done;
@@ -304,18 +397,15 @@ ui_status_t ui_ai_assistant_propose(ui_ai_service_t *s,const ui_ai_assistant_req
             status=UI_STATUS_VALIDATION_FAILED;goto done;
         }
     }
-    a->bytes=sizeof(*a)+strlen(a->scope)+strlen(a->attachments)+2;
     a->policy=*s->assistant_policy;a->target_count=q->target_count;
     if(a->operation){
-        a->bytes+=sizeof(*a->operation);
         if(a->policy.requests>8)a->policy.requests=8;
         if(a->policy.deadline_ms>600000)a->policy.deadline_ms=600000;
     }
+    if(a->composer_send)a->until=ai_now(s)+a->policy.deadline_ms;
     if(q->target_count)memcpy(a->targets,q->targets,q->target_count*sizeof(*q->targets));
-    a->stage=AS_PLANNING;
-    int owned=0;
-    status=am_propose_common(s,q->parent_run_id&&*q->parent_run_id?q->parent_run_id:NULL,&q->task,out,a,&owned);
-    if(owned)a=NULL;
+    status=as_submit_prepared(s,q->parent_run_id&&*q->parent_run_id?q->parent_run_id:NULL,&q->task,a,out);
+    a=NULL;
 done:
     as_free(s,a);--s->methods;return status;
 }

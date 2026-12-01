@@ -56,6 +56,9 @@ int main(void)
     ui_host_config_t config = {0};
     ui_host_t *host;
     if(ui_ai_business_validation_enable(NULL,NULL)!=UI_STATUS_INVALID_ARGUMENT)return 21;
+    if(ui_ai_operation_register_with_preflight(NULL,NULL,NULL,NULL)!=UI_STATUS_INVALID_ARGUMENT||
+        ui_ai_operation_preflight(NULL,NULL,NULL,NULL,0)!=UI_STATUS_INVALID_ARGUMENT)return 22;
+    if(ui_ai_assistant_repair_propose(NULL,NULL,NULL)!=UI_STATUS_INVALID_ARGUMENT)return 23;
     config.size = sizeof(config);
     config.api_version = UI_FRAMEWORK_API_VERSION;
     host = ui_host_create(&config);

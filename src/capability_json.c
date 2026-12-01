@@ -328,24 +328,63 @@ static int schema(yyjson_val *s)
     return 1;
 }
 
-static int validate(yyjson_val *s, yyjson_val *v)
+void ui_cap_json_path_prepend(char path[UI_CAP_JSON_PATH_BYTES],const char *key,size_t length)
+{
+    if(!path)return;
+    /* Preserve complete UTF-8 components and bound text from unknown names. */
+    if(length>64){key="...";length=3;}
+    for(size_t i=0;i<length;++i){
+        unsigned char c=(unsigned char)key[i];
+        if(c<32||c==127){key="...";length=3;break;}
+    }
+    char component[129]={'/'};
+    size_t bytes=1;
+    for(size_t i=0;i<length;++i){
+        char c=key[i];
+        if(c=='~'||c=='/'){component[bytes++]='~';component[bytes++]=c=='~'?'0':'1';}
+        else component[bytes++]=c;
+    }
+    size_t suffix=strlen(path);
+    if(bytes+suffix>=UI_CAP_JSON_PATH_BYTES){memcpy(path,"/...",5);suffix=4;}
+    memmove(path+bytes,path,suffix+1);
+    memcpy(path,component,bytes);
+}
+
+int ui_cap_json_value_matches(yyjson_val *s,yyjson_val *v,char path[UI_CAP_JSON_PATH_BYTES])
 {
     yyjson_val *x; size_t i,n; double d; int found;
+    if(!s||!v)return 0;
     if (type_is(s,"object")) {
         yyjson_val *props=yyjson_obj_get(s,"properties"),*required=yyjson_obj_get(s,"required"),*key;
         yyjson_obj_iter it;
         if(!yyjson_is_obj(v))return 0;
-        if(required)yyjson_arr_foreach(required,i,n,x)if(!yyjson_obj_getn(v,yyjson_get_str(x),yyjson_get_len(x)))return 0;
+        yyjson_arr_foreach(required,i,n,x){
+            if(!yyjson_obj_getn(v,yyjson_get_str(x),yyjson_get_len(x))){
+                ui_cap_json_path_prepend(path,yyjson_get_str(x),yyjson_get_len(x));
+                return 0;
+            }
+        }
         it=yyjson_obj_iter_with(v);
         while((key=yyjson_obj_iter_next(&it))!=NULL) {
             x=yyjson_obj_getn(props,yyjson_get_str(key),yyjson_get_len(key));
-            if(!x||!validate(x,yyjson_obj_iter_get_val(key)))return 0;
+            if(!ui_cap_json_value_matches(x,yyjson_obj_iter_get_val(key),path)){
+                ui_cap_json_path_prepend(path,yyjson_get_str(key),yyjson_get_len(key));
+                return 0;
+            }
         }
     } else if(type_is(s,"array")) {
         if(!yyjson_is_arr(v))return 0;
         n=yyjson_arr_size(v); x=yyjson_obj_get(s,"minItems"); if(x&&n<yyjson_get_num(x))return 0;
         x=yyjson_obj_get(s,"maxItems");if(x&&n>yyjson_get_num(x))return 0;
-        yyjson_arr_foreach(v,i,n,x)if(!validate(yyjson_obj_get(s,"items"),x))return 0;
+        yyjson_arr_foreach(v,i,n,x){
+            if(!ui_cap_json_value_matches(yyjson_obj_get(s,"items"),x,path)){
+                if(path){
+                    char index[32];int length=snprintf(index,sizeof(index),"%zu",i);
+                    if(length>0)ui_cap_json_path_prepend(path,index,(size_t)length);
+                }
+                return 0;
+            }
+        }
     } else if(type_is(s,"string")) {
         const unsigned char *p,*end; size_t count=0;
         if(!yyjson_is_str(v))return 0;
@@ -388,6 +427,6 @@ ui_status_t ui_cap_json_validate(const char *text,const char *json,size_t length
     status=ui_cap_parse(text,n,UI_CAPABILITY_INPUT_BYTES,&s);if(status)return status;
     if(!schema(yyjson_doc_get_root(s.doc))){ui_cap_doc_free(&s);return UI_STATUS_VALIDATION_FAILED;}
     status=ui_cap_parse(json,length,UI_CAPABILITY_OUTPUT_BYTES,&v);
-    if(!status){if(!validate(yyjson_doc_get_root(s.doc),yyjson_doc_get_root(v.doc)))status=UI_STATUS_VALIDATION_FAILED;ui_cap_doc_free(&v);}
+    if(!status){if(!ui_cap_json_value_matches(yyjson_doc_get_root(s.doc),yyjson_doc_get_root(v.doc),NULL))status=UI_STATUS_VALIDATION_FAILED;ui_cap_doc_free(&v);}
     ui_cap_doc_free(&s);return status;
 }

@@ -7,6 +7,7 @@
 #include "ai_edit_fixture_control.h"
 #include "ui_framework/app_data.h"
 #include "general_test_wire.h"
+#include <wincrypt.h>
 __declspec(dllimport) ui_status_t ui_ai_graph_fixture_light(ui_ai_service_t *,ui_web_view_t *,const char *);
 __declspec(dllimport) void ui_ai_graph_fixture(ui_ai_service_t *,int,int);
 
@@ -172,10 +173,43 @@ static void host_graph_handoff(host_window_t *s,uint64_t instance)
 
 #include "general_daily_release.inc"
 #include "assistant_operation.inc"
+#include "assistant_visual.inc"
+
+static int host_unified_chat(host_window_t *s)
+{
+    const char *question="兔子的耳朵怎么画？",*answer="先画耳廓，再画内侧。";
+    s->ai_unified=1;
+    char *wire=general_wire(answer,0);
+    yyjson_mut_doc *d=yyjson_mut_doc_new(NULL);yyjson_mut_val *items=yyjson_mut_arr(d);
+    yyjson_mut_doc_set_root(d,items);CHECK(wire&&yyjson_mut_arr_add_strcpy(d,items,wire));free(wire);
+    char *script=yyjson_mut_write(d,0,NULL);yyjson_mut_doc_free(d);
+    CHECK(script&&ui_ai_model_fixture(s->ai,1,script)==UI_STATUS_OK);free(script);
+    CHECK(ui_ai_model_fixture(s->ai,5,"unified-chat-isolated-model")==UI_STATUS_OK);
+    schedule_refresh(s);pump(s);
+    CHECK(s->ai_send_binding&&host_daily_hidden(s,"ai-operate"));
+    text(s,"ai-input",question);pump(s);
+    host_action_t forged={0};forged.action="ai-assistant-propose";forged.answer="伪造发送";
+    forged.token="forged-send";forged.params="{\"draftVersion\":\"old\",\"attempt\":\"forged\"}";
+    process_action(s,&forged);pump(s);CHECK(!s->ai_run[0]&&s->ai->model_config->requests==0);
+    ui_status_t sent=ui_ai_model_fixture_light(s->ai,s->view,"ai-model-propose");
+    fprintf(stderr,"Unified composer qualified send=%d\n",sent);
+    CHECK(sent==UI_STATUS_OK);
+    if(!failures){
+        CHECK(model_wait(s,"\"outcome\":\"completed\"")&&host_daily_idle(s));
+        CHECK(s->ai->model_config->requests==1&&host_daily_hidden(s,"ai-model-confirm"));
+        yyjson_doc *req=host_daily_json(s->ai->model_config->fixture_body);
+        yyjson_val *root=yyjson_doc_get_root(req),*input=yyjson_obj_get(root,"input");
+        CHECK(yyjson_arr_size(input)==1&&yyjson_arr_size(yyjson_obj_get(root,"tools"))==0&&
+            yyjson_equals_str(yyjson_obj_get(yyjson_arr_get(input,0),"content"),question));
+        yyjson_doc_free(req);
+    }
+    CHECK(close_host(s));printf("Unified chat checks=%u failures=%u\n",checks,failures);return failures?1:0;
+}
 
 int wmain(int argc,wchar_t **argv)
 {
-    if(argc==3&&!wcscmp(argv[1],L"operation-restore"))return host_operation_restore(argv[2]);
+    if((argc==3||argc==4)&&!wcscmp(argv[1],L"operation-restore"))return host_operation_restore(argv[2],argc==4?argv[3]:NULL);
+    if(argc==6&&!wcscmp(argv[5],L"operation-unified-attachments")&&!attachment_private_station())return 2;
     case_started=GetTickCount64();
     if(argc!=5&&argc!=6)return 2;SetEnvironmentVariableW(L"UI_LIGHT_SCRIPT_DIAGNOSTICS",L"1");host_window_t s={0};host_action_t action={0};GUID guid;wchar_t db[4096],folder[4096],id[40],settings[4096];
     CHECK(CreateDirectoryW(argv[3],NULL)||GetLastError()==ERROR_ALREADY_EXISTS);CoCreateGuid(&guid);StringFromGUID2(&guid,id,40);
@@ -204,9 +238,25 @@ int wmain(int argc,wchar_t **argv)
     click(&s,"ai-model-toggle");text(&s,"ai-model-name","deepseek-flash");
     if(failures){CHECK(close_host(&s));return 1;}
     click(&s,"ai-model-save");CHECK(model_wait(&s,NULL));click(&s,"ai-model-toggle");
+    if(argc==6&&!wcsncmp(argv[5],L"operation-preflight",19))return host_operation_preflight_run(&s,argv[1],argv[5]);
+    if(argc==6&&!wcsncmp(argv[5],L"operation-parameters-",21))return host_operation_parameter_run(&s,argv[1],argv[5]);
+    if(argc==6&&!wcscmp(argv[5],L"operation-unified-chat"))return host_unified_chat(&s);
+    if(argc==6&&!wcscmp(argv[5],L"operation-unified-attachments"))return host_attachment_input(&s,folder);
+    if(argc==6&&!wcscmp(argv[5],L"operation-unified-context"))return host_unified_context(&s,argv[1]);
+    if(argc==6&&!wcscmp(argv[5],L"operation-unified-visual"))return host_unified_visual(&s,argv[1],VISUAL_EDIT);
+    if(argc==6&&!wcscmp(argv[5],L"operation-unified-stop"))return host_unified_visual(&s,argv[1],VISUAL_STOP);
+    if(argc==6&&!wcscmp(argv[5],L"operation-unified-stale"))return host_unified_visual(&s,argv[1],VISUAL_STALE);
+    if(argc==6&&!wcscmp(argv[5],L"operation-unified-meter"))return host_unified_visual(&s,argv[1],VISUAL_METER);
+    if(argc==6&&!wcscmp(argv[5],L"operation-unified-shell"))return host_unified_shell(&s);
+    if(argc==6&&!wcscmp(argv[5],L"operation-unified-table"))return host_unified_table(&s,argv[1],0);
+    if(argc==6&&!wcscmp(argv[5],L"operation-unified-table-copy"))return host_unified_table(&s,argv[1],1);
+    static const wchar_t format_prefix[]=L"operation-unified-format-";
+    if(argc==6&&!wcsncmp(argv[5],format_prefix,_countof(format_prefix)-1))
+        return host_unified_format(&s,argv[1],argv[5]+_countof(format_prefix)-1);
+    if(argc==6&&!wcsncmp(argv[5],L"operation-repair",16))return host_operation_repair_run(&s,argv[1],argv[5]);
     if(argc==6&&!wcscmp(argv[5],L"operation-red"))return host_operation_red(&s,argv[1]);
     if(argc==6&&!wcsncmp(argv[5],L"operation-plan-",15))
-        return host_operation_plan_recovery(&s,argv[1],db,!wcscmp(argv[5],L"operation-plan-schema"));
+        return host_operation_plan_recovery(&s,argv[1],db,argv[5]);
     if(argc==6&&!wcsncmp(argv[5],L"operation-",10))return host_operation_run(&s,argv[1],argv[5]);
     if(daily)return host_daily_run(&s,argv[1],db,argv[5]);
     host_general_responses(&s);open_path(&s,argv[1]);pump(&s);uint64_t browser=ui_workspace_active(s.workspace);

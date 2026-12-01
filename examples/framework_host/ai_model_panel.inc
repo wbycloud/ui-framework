@@ -19,6 +19,8 @@ static int ai_model_preview_displayed(host_window_t *s)
 static void ai_model_panel_projection(host_window_t *s,json_buffer_t *json)
 {
  char *preview=NULL;ui_status_t status=s->ai_run[0]?(s->ai_general?ui_ai_assistant_get_disclosure(s->ai,s->ai_run,&preview):ui_ai_model_get_disclosure(s->ai,s->ai_run,&preview)):UI_STATUS_NOT_FOUND;
+ if(s->ai_unified&&s->ai_inspect_request&&status&&s->ai_run[0])
+    status=ui_ai_assistant_inspect_request(s->ai,s->ai_run,&preview);
  if(UI_UHA_PROJECTION_PROBE(2))status=UI_STATUS_OUT_OF_MEMORY;
  if(!status&&preview){if(!s->ai_preview||strcmp(preview,s->ai_preview)){ai_projection_invalidate(s);if(ai_model_preview_set(s,preview)){yyjson_doc *d=yyjson_read(preview,strlen(preview),0);const char *h=d?yyjson_get_str(yyjson_obj_get(yyjson_doc_get_root(d),"binding_hash")):NULL;if(h)strcpy_s(s->ai_preview_hash,65,h);yyjson_doc_free(d);strcpy_s(s->ai_preview_run,65,s->ai_run);}++s->ai_projection_generation;}}
  else if(s->ai_preview){ai_model_preview_clear(s);++s->ai_projection_generation;}
@@ -108,7 +110,10 @@ static int ai_model_panel_action(host_window_t *s,host_action_t *a)
 #endif
  if(strncmp(a->action,"ai-model-",9))return 0;ui_status_t status=UI_STATUS_PERMISSION_DENIED;char *config=NULL,*history=NULL,*projection=NULL;char ref[128],id[65];uint64_t revision=0;
  if(ui_ai_model_get_state(s->ai,&config)==UI_STATUS_OK){char *value=ai_panel_edit_string(config,"credential_ref");if(value){strcpy_s(ref,128,value);free(value);}else ref[0]=0;revision=(uint64_t)ai_panel_edit_number(config,"revision");}
- if(!strcmp(a->action,"ai-model-display")){ai_projection_invalidate(s);schedule_refresh(s);ui_ai_release(config);return 1;}
+ if(!strcmp(a->action,"ai-model-display")){
+  if(s->ai_unified&&a->command)s->ai_inspect_request=!strcmp(a->command,"inspect");
+  ai_projection_invalidate(s);schedule_refresh(s);ui_ai_release(config);return 1;
+ }
  if(!strcmp(a->action,"ai-model-draft")){yyjson_doc *d=a->params&&strlen(a->params)<=65536?yyjson_read(a->params,strlen(a->params),0):NULL;if(d&&yyjson_is_obj(yyjson_doc_get_root(d)))replace_text(&s->ai_draft,a->params);yyjson_doc_free(d);ui_ai_release(config);return 1;}
  else if(!strcmp(a->action,"ai-model-catalog")){status=ai_model_catalog(s,read_id(a->id),a->panel,(size_t)read_id(a->command),(size_t)read_id(a->params));}
  else if(!strcmp(a->action,"ai-model-copy")){status=ai_model_copy_diagnostic(s);snprintf(s->ai_copy_notice,sizeof(s->ai_copy_notice),status?"诊断复制失败：status=%d Win32=%lu；任务和凭据错误保留":"已复制脱敏诊断；未授权、未提交、未发送",status,s->ai_copy_error);schedule_refresh(s);ui_ai_release(config);return 1;}

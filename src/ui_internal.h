@@ -239,6 +239,7 @@ ui_status_t ui_capabilities_ui_action(ui_host_t *,const char *,void *);
 void ui_capabilities_human_begin(ui_host_t *,void *);
 void ui_capabilities_human_end(ui_host_t *);
 struct ui_ai_service;
+int ui_ai_preview_active(struct ui_ai_service *,uint64_t instance);
 ui_status_t ui_ai_model_light_action(struct ui_ai_service *,ui_web_view_t *,const char *);
 void ui_ai_model_light_detach(struct ui_ai_service *,ui_web_view_t *);
 int ui_inputs_consume_action(ui_host_t *,void *);

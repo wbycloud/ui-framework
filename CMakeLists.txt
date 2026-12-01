@@ -1175,7 +1175,7 @@ if(UI_BUILD_TESTS AND TARGET ui_framework_shared)
     if(UI_BR1_WRITE_TRACE)
         target_compile_definitions(ui_framework_edit_test PRIVATE UI_BR1_WRITE_TRACE)
     endif()
-    target_link_libraries(ui_framework_edit_test PRIVATE ${_edit_libraries})
+    target_link_libraries(ui_framework_edit_test PRIVATE ${_edit_libraries} INTERFACE windowscodecs)
     add_library(ui_ai_edit_fixture MODULE tests/ai_edit_fixture.c)
     target_include_directories(ui_ai_edit_fixture PRIVATE src)
     target_link_libraries(ui_ai_edit_fixture PRIVATE ui_framework_edit_test)
@@ -2062,7 +2062,7 @@ if(TARGET ui_general_assistant_test AND TARGET br1_isolated_package AND TARGET p
         endif()
         add_executable(${_host_test} tests/general_host.c third_party/sqlite/sqlite3.c "${CMAKE_CURRENT_BINARY_DIR}/generated/${_host_test_resource}")
         target_include_directories(${_host_test} PRIVATE src third_party/yyjson third_party/sqlite examples/framework_host "${CMAKE_CURRENT_BINARY_DIR}/generated")
-        target_link_libraries(${_host_test} PRIVATE ui_framework_edit_test ui_example_json_mt comdlg32 shell32 dwmapi ole32 comctl32)
+        target_link_libraries(${_host_test} PRIVATE ui_framework_edit_test ui_example_json_mt comdlg32 shell32 dwmapi ole32 comctl32 crypt32)
         target_compile_definitions(${_host_test} PRIVATE _CRT_SECURE_NO_WARNINGS UI_AI_FIXTURE)
         add_dependencies(${_host_test} br1_isolated_package p4_stateful_components_package ai_edit_fixture_package)
         if(MSVC)
@@ -2079,9 +2079,17 @@ if(TARGET ui_general_assistant_test AND TARGET br1_isolated_package AND TARGET p
     add_test(NAME ui_general_host_graph_save COMMAND ui_general_host_test "${CMAKE_CURRENT_BINARY_DIR}/ai_edit_fixture.uapp" "${CMAKE_CURRENT_BINARY_DIR}/p4-stateful_components.uapp" "${CMAKE_CURRENT_BINARY_DIR}/general-graph-save" "${UI_OSMESA_LIBRARY}" graph-save)
     set_tests_properties(ui_general_host_graph_save PROPERTIES TIMEOUT 30 RUN_SERIAL TRUE)
     add_dependencies(ui_general_daily_test p4_minimal_eda_package)
-    foreach(_case IN ITEMS fixed copy-a copy-b denied stale takeover storage deadline-inflight takeover-inflight eda-1 eda-2 eda-3 plan-syntax plan-schema)
+    foreach(_case IN ITEMS fixed copy-a copy-b denied stale takeover storage deadline-inflight takeover-inflight eda-1 eda-2 eda-3 plan-syntax plan-schema plan-bracket
+            preflight preflight-review preflight-meter preflight-p4 preflight-stale preflight-close
+            parameters-literal parameters-bound parameters-missing
+            unified-chat unified-context unified-attachments unified-visual unified-stop unified-stale unified-meter
+            unified-shell unified-table unified-table-copy
+            unified-format-repeat unified-format-schema unified-format-stale unified-format-preflight unified-format-usage unified-format-quota
+            repair repair-bad-schema repair-stale repair-stale-action)
         if(_case MATCHES "^eda-")
             set(_operation_package "${CMAKE_CURRENT_BINARY_DIR}/p4-minimal_eda.uapp")
+        elseif(_case MATCHES "^(preflight|repair|parameters|unified-(context|attachments|visual|stop|stale|meter|format-))")
+            set(_operation_package "${CMAKE_CURRENT_BINARY_DIR}/ai_edit_fixture.uapp")
         else()
             set(_operation_package "${CMAKE_CURRENT_BINARY_DIR}/p4-stateful_components.uapp")
         endif()

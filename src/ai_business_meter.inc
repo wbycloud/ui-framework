@@ -1,6 +1,7 @@
 /* BR-2 pure, pinned local metering. No credentials or transport in this process. */
 #include "br2_meter_config.h"
 #define BM_PROFILE "deepseek-v41-responses-1017-v1"
+#define BM_VISION_PROFILE "deepseek-v41-responses-1017-vision-v1"
 
 static int bm_profile_matches(const char *profile,const char *evidence)
 {return profile&&evidence&&!strcmp(profile,BM_PROFILE)&&!_stricmp(evidence,BR2_METER_EVIDENCE);}
@@ -25,7 +26,8 @@ static int bm_receipt(const av_policy_t *policy,yyjson_val *receipt,const char *
  const char *profile=yyjson_get_str(yyjson_obj_get(receipt,"profile"));
  const char *evidence=yyjson_get_str(yyjson_obj_get(receipt,"evidence"));
  const char *body=yyjson_get_str(yyjson_obj_get(receipt,"body_hash"));
- if(!bm_profile_matches(profile,evidence)||strcmp(policy->meter_profile,profile)||_stricmp(policy->meter_evidence,evidence)||!body||_stricmp(body,hash)||!yyjson_is_uint(input)||!yyjson_get_uint(input)||yyjson_get_uint(input)>policy->input_ceiling||!yyjson_is_uint(output)||yyjson_get_uint(output)!=4096)return 0;
+ int vision=profile&&evidence&&!strcmp(profile,BM_VISION_PROFILE)&&!_stricmp(evidence,BR2_METER_VISION_EVIDENCE);
+ if((!vision&&!bm_profile_matches(profile,evidence))||strcmp(policy->meter_profile,profile)||_stricmp(policy->meter_evidence,evidence)||!body||_stricmp(body,hash)||!yyjson_is_uint(input)||!yyjson_get_uint(input)||yyjson_get_uint(input)>policy->input_ceiling||!yyjson_is_uint(output)||yyjson_get_uint(output)!=4096)return 0;
  *tokens=yyjson_get_uint(input);return 1;
 }
 

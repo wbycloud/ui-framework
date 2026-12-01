@@ -93,6 +93,7 @@ static LRESULT chrome_hit(host_window_t *s,LPARAM position)
 static LRESULT CALLBACK chrome_web_proc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp)
 {
     host_window_t *s=(host_window_t *)GetWindowLongPtrW(GetParent(hwnd),GWLP_USERDATA);
+    if(s&&composer_attachment_message(s,message,wp,lp))return 0;
     if(message==WM_NCHITTEST&&s){LRESULT hit=chrome_hit(s,lp);if(hit!=HTCLIENT)return HTTRANSPARENT;}
     return s&&s->web_proc?CallWindowProcW(s->web_proc,hwnd,message,wp,lp):DefWindowProcW(hwnd,message,wp,lp);
 }

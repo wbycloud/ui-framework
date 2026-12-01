@@ -170,10 +170,24 @@ ui_status_t ui_capability_ui_finish_unbind(ui_host_t *host,uint64_t id)
     if(!b->retiring)return UI_STATUS_INVALID_ARGUMENT;if(b->leases||r->callbacks||host->assistant_callbacks)return UI_STATUS_PENDING;
     *p=b->next;r->catalog_bytes-=b->bytes;if(b->cleanup)b->cleanup(b->desc.user_data);free((void *)b->desc.capability_id);free((void *)b->desc.menu_item_id);free(b);return UI_STATUS_OK;
 }
-static int resource_busy(registry_t *r,resource_t *res)
+static int resource_calls_busy(registry_t *r,resource_t *res,int edits_only)
 {
-    call_t *c;for(c=r->calls;c;c=c->next)if(c->v2&&c->resource==res&&
+    call_t *c;for(c=r->calls;c;c=c->next)if(c->v2&&(!edits_only||c->edit)&&c->resource==res&&
       (c->result.state!=UI_CAP_FINISHED||c->v2->leases||c->v2->unknown_held))return 1;return 0;
+}
+static int resource_busy(registry_t *r,resource_t *res)
+{return resource_calls_busy(r,res,0);}
+
+ui_status_t ui_capability_resource_edit_held(ui_host_t *host,const ui_cap_resource_ref_v2_t *ref,int *held)
+{
+    if(!held)return UI_STATUS_INVALID_ARGUMENT;
+    *held=0;
+    if(!ref_valid(ref))return UI_STATUS_INVALID_ARGUMENT;
+    registry_t *r;ui_status_t status=registry(host,&r);if(status)return status;
+    resource_t *res=find_resource(r,ref->resource_id);
+    if(!ref_matches(r,res,ref))return UI_STATUS_NOT_FOUND;
+    *held=resource_calls_busy(r,res,1);
+    return UI_STATUS_OK;
 }
 static int binding_available(ui_host_t *host,ui_binding_t *b)
 {

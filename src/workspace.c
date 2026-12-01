@@ -955,6 +955,18 @@ ui_status_t ui_workspace_ai_claim(ui_workspace_t *w,ui_ai_service_t *service)
 {if(!w||w->thread_id!=GetCurrentThreadId()||!service)return UI_STATUS_INVALID_ARGUMENT;if(w->ai_service)return UI_STATUS_ALREADY_EXISTS;w->ai_service=service;return UI_STATUS_OK;}
 void ui_workspace_ai_release(ui_workspace_t *w,ui_ai_service_t *service)
 {if(w&&w->thread_id==GetCurrentThreadId()&&w->ai_service==service)w->ai_service=NULL;}
+ui_status_t ui_app_preview_activity(const ui_app_context_t *context,int *active)
+{
+    if(!active)return UI_STATUS_INVALID_ARGUMENT;
+    *active=0;
+    if(!context||!context->workspace||context->workspace->thread_id!=GetCurrentThreadId())
+        return UI_STATUS_INVALID_ARGUMENT;
+    ui_workspace_t *w=context->workspace;
+    app_instance_t *p=find_instance(w,context->instance_id);
+    if(!p||p->context.host!=context->host)return UI_STATUS_NOT_FOUND;
+    if(!p->closing&&w->ai_service)*active=ui_ai_preview_active(w->ai_service,context->instance_id);
+    return UI_STATUS_OK;
+}
 ui_status_t ui_app_resource_read(const ui_app_context_t *context,
     const char *name, void **bytes, size_t *size)
 {

@@ -63,9 +63,16 @@ typedef struct failure_slot {
     char id[256],source[256];
 } failure_slot_t;
 typedef struct agent_profile {struct agent_profile *next;char *id,*json;size_t bytes;} agent_profile_t;
+typedef struct operation_declaration {
+    struct operation_declaration *next;
+    char *id,*json;
+    ui_ai_operation_preflight_fn preflight;
+    ui_ai_operation_preview_fn preview;
+    void *user_data;
+} operation_declaration_t;
 struct ui_cap_registry {
     agent_profile_t *profiles;size_t profile_bytes,profile_count;
-    agent_profile_t *operations;unsigned operation_count;
+    operation_declaration_t *operations;unsigned operation_count;
     char epoch[37]; uint64_t instance, sequence, generation;
     size_t catalog_bytes, capability_count, resource_count, call_bytes, call_count;
     size_t entry_requests;
@@ -495,7 +502,7 @@ void ui_capabilities_destroy(ui_host_t *host)
     while((cap=r->capabilities)!=NULL){r->capabilities=cap->next;remove_entry(host,cap);free_cap(cap);}
     while((res=r->resources)!=NULL){r->resources=res->next;free(res);}
     while(r->profiles){agent_profile_t *p=r->profiles;r->profiles=p->next;free(p->id);free(p->json);free(p);}
-    while(r->operations){agent_profile_t *p=r->operations;r->operations=p->next;free(p->id);free(p->json);free(p);}
+    while(r->operations){operation_declaration_t *p=r->operations;r->operations=p->next;free(p->id);free(p->json);free(p);}
     free(r->failure_slot);free(r);host->capabilities=NULL;
 }
 

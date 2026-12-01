@@ -177,6 +177,11 @@ UI_API ui_status_t ui_workspace_post_close_complete(ui_workspace_t *workspace,
 
 /* UI-thread resource read. Data is a framework allocation, size bytes plus a
    trailing zero for text; release with this function, not application free(). */
+/* UI-thread snapshot for a live application instance. Nonzero while an
+ * accepted visual action plan is generating, verifying or awaiting adoption.
+ * Consult on manual edits and poll for presentation changes. A separate P4
+ * transaction can still own the document after cancellation. */
+UI_API ui_status_t ui_app_preview_activity(const ui_app_context_t *context,int *active);
 UI_API ui_status_t ui_app_resource_read(const ui_app_context_t *context,
     const char *name_utf8, void **data, size_t *size);
 UI_API void ui_app_resource_release(void *data);

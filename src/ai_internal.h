@@ -53,6 +53,8 @@ struct ui_ai_service {
     ai_edit_t *edit;am_config_t *model_config;av_policy_t *validation;
     ai_coordinator_t *coordinator;
     as_policy_t *assistant_policy;
+    struct as_adopted_work *adopted_work;
+    int assistant_send_gesture;
     unsigned store_commits,store_checkpoints;
     volatile LONG fixture_crash,fixture_checkpoint;
     unsigned fixture_worker_yields;int fixture_worker_yield;

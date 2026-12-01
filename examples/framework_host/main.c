@@ -2,6 +2,7 @@
 #define _WIN32_WINNT 0x0A00
 #include <windows.h>
 #include <commdlg.h>
+#include <wincodec.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <imm.h>
@@ -58,12 +59,14 @@ enum { AI_SUBMIT_SAVING=1, AI_SUBMIT_SAVED, AI_SUBMIT_REJECTED, AI_SUBMIT_CHECK,
 typedef struct assistant_context_choice {
     yyjson_val *preset;
     ui_cap_target_v2_t target;
-    char title[512],operation[65];
+    char title[512],operation[65],adopted_source[65];
+    int supports_adopted,include_adopted;
 } assistant_context_choice_t;
 typedef struct assistant_submission {
     char id[65],version[65],attempt[65],run[65];
+    char readiness_hint[UI_AI_OPERATION_HINT_BYTES+1];
     const char *message;
-    int phase,querying,operation;
+    int phase,querying,operation,native;
     unsigned count,choice;
     assistant_context_choice_t choices[8];
 } assistant_submission_t;
@@ -99,15 +102,23 @@ typedef struct host_window {
     char *ai_general_state,*ai_general_active;
     uint64_t ai_assistant_binding;char ai_assistant_binding_hash[65];
     uint64_t ai_assistant_generation;
+    uint64_t ai_send_binding;
+    char ai_excluded_adopted[65];
+    int ai_unified,ai_inspect_request;
+    ui_image_id_t ai_draft_image;
+    uint64_t ai_draft_generation;
+    char ai_draft_run[65],ai_draft_hash[65];
     uint64_t ai_undo_binding,ai_undo_generation;
     char ai_undo_node[65],ai_undo_run[65],ai_undo_hash[65];
+    char ai_repair_failed[65];
     char *ai_general_catalog,*ai_database_path;
     char ai_price_version[65];
     int ai_price_ready;
     yyjson_doc *ai_release;
     assistant_submission_t ai_submission;
     int ai_development;
-    assistant_attachment_t ai_attachments[4];unsigned ai_attachment_count;
+    assistant_attachment_t ai_attachments[4];unsigned ai_attachment_count,ai_attachment_revision;
+    const char *ai_attachment_notice;
     char result_summary[192];
     int popup_kind,confirm_answer,confirm_waiting;
     char reported_error[512];
@@ -349,6 +360,7 @@ static void append_log(host_window_t *s,const char *text)
     memcpy(memory+old,text?text:"",added);memory[old+added]='\n';memory[old+added+1]=0;schedule_refresh(s);
 }
 /* Private host chrome/history; no application SDK dependencies. */
+static int composer_attachment_message(host_window_t *,UINT,WPARAM,LPARAM);
 #include "browser_shell.h"
 
 static char *load_page(void)
@@ -907,6 +919,7 @@ static LRESULT CALLBACK host_proc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp)
         memset(&chrome,0,sizeof(chrome));chrome.size=sizeof(chrome);chrome.api_version=UI_FRAMEWORK_API_VERSION;chrome.native_parent=hwnd;
         s->chrome_host=ui_host_create(&chrome);if(!s->chrome_host)return -1;
         s->view=create_view(s,hwnd,&s->backend);if(!s->view){destroy_chrome(s);return -1;}s->web_hwnd=(HWND)ui_web_view_native_handle(s->view);
+        DragAcceptFiles(s->web_hwnd,TRUE);
         s->web_proc=(WNDPROC)SetWindowLongPtrW(s->web_hwnd,GWLP_WNDPROC,(LONG_PTR)chrome_web_proc);
         {MARGINS margins={1,1,1,1};(void)DwmExtendFrameIntoClientArea(hwnd,&margins);}
         memset(&workspace,0,sizeof(workspace));workspace.size=sizeof(workspace);workspace.native_parent=hwnd;

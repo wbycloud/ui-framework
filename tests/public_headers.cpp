@@ -41,6 +41,9 @@ int main()
 {
     ui_host_config_t config{};
     if(ui_ai_business_validation_enable(NULL,NULL)!=UI_STATUS_INVALID_ARGUMENT)return 21;
+    if(ui_ai_operation_register_with_preflight(nullptr,nullptr,nullptr,nullptr)!=UI_STATUS_INVALID_ARGUMENT||
+        ui_ai_operation_preflight(nullptr,nullptr,nullptr,nullptr,0)!=UI_STATUS_INVALID_ARGUMENT)return 22;
+    if(ui_ai_assistant_repair_propose(nullptr,nullptr,nullptr)!=UI_STATUS_INVALID_ARGUMENT)return 23;
     config.size = sizeof(config);
     config.api_version = UI_FRAMEWORK_API_VERSION;
     ui_host_t *host = ui_host_create(&config);

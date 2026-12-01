@@ -1,6 +1,6 @@
 # BR-2发送前本地计量组件
 
-该纯计算组件将完整Responses JSON经固定DeepSeek Recipe转换为V4.1 Conversation，渲染并编码全部实际input。它不执行模型、工具或网络请求，不获取凭据。仅识别deepseek-flash对应DeepSeek-V4.1-Flash-1017、非思考、纯文本、4096总输出上限和既有七字段请求格式。
+该纯计算组件将完整 Responses JSON 经固定 DeepSeek Recipe 转换为 V4.1 Conversation，再编码全部模型输入。它仅识别 deepseek-flash 对应的 DeepSeek-V4.1-Flash-1017、非思考、文本输入和 4096 总输出上限。常规任务保持七字段请求。代操作首轮可以额外携带 `"text":{"format":{"type":"json_object"}}`，使用空工具数组和文本消息。格式约束由相同 Recipe 编入输入并计数。
 
 ## 构建与固定依据
 
@@ -12,7 +12,7 @@
 cargo build --manifest-path tools/br2_meter/Cargo.toml --release --locked --offline
 ```
 
-生产产物命名为xuanshu_br2_meter.exe，与包含Service的生产模块同目录。CMake的UI_BR2_METER_PROGRAM显式绑定其文件，配置时复制并把SHA256编入运行时。没有组件时普通框架仍可构建，新生产BR-2策略保持锁停。
+生产产物命名为xuanshu_br2_meter.exe，与包含Service的生产模块同目录。CMake的UI_BR2_METER_PROGRAM显式绑定其文件，配置时复制并把SHA256编入运行时。代操作首轮 JSON 对象请求需要支持该格式的匹配组件。计量失败时保持锁停。
 
 fixture feature仅构建独立隔离测试组件，额外识别offline-fixture。对应UI_BR2_METER_FIXTURE_PROGRAM和xuanshu_br2_meter_fixture.exe仅用于UI_AI_FIXTURE运行时。生产组件拒绝该模型，生产DLL不接受fixture_legacy_meter。
 
