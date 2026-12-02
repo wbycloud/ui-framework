@@ -1,5 +1,7 @@
 # Windows C/Web UI Framework
 
+**开发新 App 请使用默认分支 `main` 的 API 10（SDK 0.10.0 开发版）。** 直接克隆本仓库并记录 `git rev-parse HEAD`，用同一提交的公共头、导入库、运行库和宿主开发。第一个应用可参照 [Web Counter 示例](examples/web_counter/README.md) 和它的[应用清单](examples/web_counter/manifest.ini)。[构建命令](#获取构建与运行) · [应用开发标准](docs/application-development-standard.md) · [从 API 9 迁移](docs/migration-v0.9-to-v0.10.md)
+
 面向 Windows x64 的轻量 C 应用框架。独立宿主 `framework_host.exe` 加载 `.uapp` 应用包，以浏览器风格的 Web 外壳提供多应用标签、菜单、工具入口、侧栏外框和全局助手。外壳使用 Lexbor、QuickJS-NG 与 GDI 实现受控 HTML/CSS/JS 子集，支持浅色/深色切换；第一行为融合标题区的实例标签栏，第二行为活动应用菜单。[宿主操作与最近记录](docs/standalone-host.md)。框架自有界面采用紧凑中性浅深主题，共同组件同步宿主主题，AI每次启动默认收起。[视觉规范](docs/visual-design.md)与[本轮完整窗口真实截图/回归](docs/validation/component-experience-validation.md)。
 
 新应用通过公共 C ABI 注册框架 Web 组件、提供数据并绑定语义命令；绘图内容按需要使用 OpenGL 内容槽，文档和业务逻辑由应用维护。当前API10应用可挂载自有原生内容。框架同时保留静态库及应用自行创建窗口的原生嵌入式模式。WebView2 是可选的应用内容后端。
@@ -18,9 +20,7 @@
 | 应用 ABI / 包格式 | `1` / `1` | [application.h](include/ui_framework/application.h)、[package.h](include/ui_framework/package.h) |
 | 开发标准修订 | `10`，对应当前 `0.10.0` 开发源码 | [应用开发标准](docs/application-development-standard.md) |
 
-当前工作源码为SDK 0.10.0开发版。采用开发快照须记录commit、工作区增量及文件清单，API10内新增接口需要匹配公共头、导入库、DLL、宿主和应用包。当前本地匹配冻结为`build/xuanshu-general-layout-20261112-6b37c1`，identity以[交付清单](docs/xuanshu-general-assistant-delivery-manifest.md)和[冻结记录](docs/xuanshu-general-layout-freeze.md)核对。
-
-开发源码仓库为[GitHub](https://github.com/wbycloud/ui-framework)。本地冻结包含未提交工作区增量，外部开发者须取得维护方提供的匹配源码/SDK和清单，再核对确切身份。迁移见[0.9→0.10及同API10后续扩展](docs/migration-v0.9-to-v0.10.md)，接入指令见[应用升级提示词](docs/application-upgrade-prompt.md)。
+公共头 [ui.h](include/ui_framework/ui.h) 定义 `UI_FRAMEWORK_API_VERSION 10u`，应用清单填写 `framework_api_version=10`。交给其他开发者或代码助手的[接入指令](docs/application-upgrade-prompt.md)与默认分支同步。使用单独分发的二进制 SDK 时，按随包清单核对头、库和宿主的身份。
 
 API8 后续收敛提供[完整应用存储示例](examples/stateful_components/README.md)：应用自己保存 UCW1 列宽与工作区布局，稳定 A/B 档案跨进程恢复、锁隔离、显式保存／重置和异常拒绝。共同表格按稳定列 ID 对齐，调宽改变可见列数时保留指针捕获。[此前API8收敛证据](docs/validation/api8-stability-state-validation.md)分别记录重绘诊断、实际 Runtime、业务原固定坐标失败及 SDK；历史持续重绘尚不能宣称根治。
 
