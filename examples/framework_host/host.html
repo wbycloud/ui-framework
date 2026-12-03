@@ -159,7 +159,7 @@
 <!-- UI_HOST_DEV_BEGIN -->
 <button id="ai-developer-toggle">开发诊断</button>
 <!-- UI_HOST_DEV_END -->
-</div><div id="ai-chat-menu-row" class="row" style="display:none;justify-content:end"><div id="ai-chat-menu-items" class="column"></div></div><span id="ai-service-failure" style="display:none"></span><div id="ai-daily-content" class="column"><div id="ai-scroll" class="column"><div id="ai-history-panel" class="column" style="display:none"><div id="ai-history-box" class="column" style="display:none">    <textarea id="ai-history" readonly="readonly" style="height:140px"></textarea><div class="row"><button id="ai-history-prev">前段</button><span id="ai-history-page"></span><button id="ai-history-next">后段</button></div>
+</div><div id="ai-chat-menu-row" class="row" style="display:none;justify-content:end"><div id="ai-chat-menu-items" class="column"><button id="ai-chat-new">新对话</button><button id="ai-chat-toggle-object" style="display:none"></button></div></div><span id="ai-service-failure" style="display:none"></span><div id="ai-daily-content" class="column"><div id="ai-scroll" class="column"><div id="ai-history-panel" class="column" style="display:none"><div id="ai-history-box" class="column" style="display:none">    <textarea id="ai-history" readonly="readonly" style="height:140px"></textarea><div class="row"><button id="ai-history-prev">前段</button><span id="ai-history-page"></span><button id="ai-history-next">后段</button></div>
     <div class="row"><button id="ai-older">消息首页</button><button id="ai-next">下一页</button><button id="ai-runs-refresh">任务记录</button></div><button id="ai-history-include" style="display:none">引用历史消息</button><div id="ai-history-choices" class="column" style="display:none"></div>
 </div><button id="ai-list-toggle">收起任务列表</button><div id="ai-runs" class="column"></div></div><div id="ai-settings-box" class="column" style="display:none"><span id="ai-settings-title" class="ai-section" style="display:none">模型设置</span><div id="ai-settings-description" class="column"><span class="label">当前模型配置（与任务绑定配置分开）</span><span>DeepSeek 官方 Responses · 普通任务逐项确认；配置或打开面板不会联网</span></div>
      <span class="label">模型ID</span><input id="ai-model-name" placeholder="您选定的 DeepSeek 模型ID"/><div class="row"><button id="ai-model-save">保存用户模型配置</button><button id="ai-model-key">原生窗口设置密钥</button></div>
@@ -241,7 +241,7 @@
 </div>
 <!-- UI_HOST_DEV_END -->
 
-</div></div><div id="ai-composer" class="column"><div id="ai-composer-card" class="column"><span id="ai-draft-version" style="display:none"></span><span id="ai-input-label" style="display:none">消息输入</span><span id="ai-composer-placeholder" class="muted" style="position:absolute;left:18px;top:18px;width:80%;height:24px;font-size:15px">发消息，或粘贴、拖入图片…</span><textarea id="ai-input" title="消息输入" placeholder="发消息，或粘贴、拖入图片…"></textarea><div id="ai-attachments" class="column" style="max-height:120px;overflow-y:auto"></div><div id="ai-composer-tools" class="row" style="gap:6px"><button id="ai-operate" style="display:none">代操作</button><button id="ai-draft-range-toggle">高级范围</button><button id="ai-attachment-add" style="display:none">附件</button><button id="ai-attachment-clear" style="display:none">移除附件</button><span id="ai-composer-scope" class="muted"></span><span id="ai-composer-model" class="muted" title="当前草稿使用的模型"></span><button id="ai-model-propose" class="primary">发送消息</button></div></div><span id="ai-error" style="display:none"></span><span id="ai-save-notice" class="muted"></span><button id="ai-save-check" style="display:none">核对保存</button><button id="ai-view-scope" style="display:none">查看本次发送内容</button><span id="ai-native-scope" class="muted" style="display:none"></span><span id="ai-work-proof" style="display:none"></span><button id="ai-work-toggle" style="display:none"></button><span id="ai-composer-hint" class="muted"></span><button id="ai-go-settings" style="display:none">去设置</button></div></div></div>
+</div></div><div id="ai-composer" class="column"><div id="ai-composer-card" class="column"><span id="ai-draft-version" style="display:none"></span><span id="ai-input-label" style="display:none">消息输入</span><span id="ai-composer-placeholder" class="muted" style="position:absolute;left:18px;top:18px;width:80%;height:24px;font-size:15px">发消息，或粘贴、拖入图片…</span><textarea id="ai-input" title="消息输入" placeholder="发消息，或粘贴、拖入图片…"></textarea><div id="ai-attachments" class="column" style="max-height:120px;overflow-y:auto"></div><div id="ai-composer-tools" class="row" style="gap:6px"><button id="ai-operate" style="display:none">代操作</button><button id="ai-draft-range-toggle">高级范围</button><button id="ai-attachment-add" style="display:none">附件</button><button id="ai-attachment-clear" style="display:none">移除附件</button><span id="ai-composer-scope" class="muted"></span><span id="ai-composer-model" class="muted" title="当前草稿使用的模型"></span><button id="ai-model-propose" class="primary">发送消息</button></div></div><span id="ai-error" style="display:none"></span><span id="ai-save-notice" class="muted"></span><button id="ai-save-check" style="display:none">核对保存</button><button id="ai-view-scope" style="display:none">查看本次发送内容</button><span id="ai-native-scope" class="muted" style="display:none"></span><div id="ai-object-choices" class="column" style="display:none"></div><span id="ai-object-proof" style="display:none"></span><span id="ai-turn-proof" style="display:none"></span><button id="ai-turn-toggle" style="display:none"></button><span id="ai-work-proof" style="display:none"></span><button id="ai-work-toggle" style="display:none"></button><span id="ai-composer-hint" class="muted"></span><button id="ai-go-settings" style="display:none">去设置</button></div></div></div>
 
 <!-- UI_HOST_DEV_BEGIN -->
    <div id="command-diagnostics" class="column">
@@ -342,6 +342,9 @@ function applyLanguage(s){languageTexts=s.texts||{};for(var i=0;i<staticLanguage
  element('ai-chat-menu').addEventListener('click',function(){chatMenuOpen=!chatMenuOpen;paintAssistantPane(model.ai)});
  element('ai-chat-back').addEventListener('click',function(){if(realExpanded)showRange(false);else showChatPage('')});
  element('ai-go-settings').addEventListener('click',function(){showChatPage('settings')});
+ element('ai-chat-toggle-object').addEventListener('click',function(){showChatPage('');send('ai-chat-toggle-object')});
+ element('ai-chat-new').addEventListener('click',function(){showChatPage('');send('ai-chat-new')});
+ element('ai-turn-toggle').addEventListener('click',function(){if(model.ai.previousTurn)send('ai-chat-toggle-turn',{id:model.ai.previousTurn})});
  element('ai-work-toggle').addEventListener('click',function(){var id=model.ai.composerWorkCandidate;if(id)send('ai-toggle-adopted-work',{id:id})});
  function showMaintenance(value){
   if(model.ai.unified){showChatPage(value?'maintenance':'');return;}
@@ -575,7 +578,7 @@ element('ai-graph-cancel').disabled=!g.run_id||g.terminal;
   return null;
  }
  function generalPriceReady(a){return a.priceReady&&(a.modelConfig||{}).model_id==='deepseek-flash'}
- var draftVersion='',dailyAttempt=null,dailyWaiting=false,dailyNotice='',dailyChoiceKey='',includeHistory=false,dailyOperate=false;
+ var composerOptionsKey='',draftVersion='',dailyAttempt=null,dailyWaiting=false,dailyNotice='',dailyChoiceKey='',includeHistory=false,dailyOperate=false;
  element('ai-operate').addEventListener('click',function(){dailyOperate=!dailyOperate;dailyDraftChanged();realSaveDraft();paintDailySubmission(model.ai)});
  function generalTechnical(){
 /* UI_HOST_DEV_BEGIN */
@@ -688,10 +691,24 @@ element('ai-graph-cancel').disabled=!g.run_id||g.terminal;
   var check=(r.phase===1||r.phase===4)&&r.id&&(!dailyAttempt||match);
   showElement('ai-save-check',check);element('ai-save-check').disabled=!!r.checking;
   var config=a.modelConfig||{};
-  var visualBusy=a.unified&&a.draftImage&&a.draftImage.check===1&&task.terminal!==true;
-  var visualBlocked=a.unified&&a.draftImage&&task.terminal!==true&&((a.assistantTask||{}).operation_task||{}).visual_error;
-  element('ai-model-propose').disabled=dailyWaiting||visualBusy||!!visualBlocked||!config.ready||config.pending||a.phase!==2||
-   a.unified&&!element('ai-input').value.trim();
+  if(a.unified){
+   var draft=a.draftImage&&!task.terminal?a.draftImage:null,blocked='',settings=false;
+   if(!a.enabled||a.phase===6)blocked='保存服务不可用，暂时无法发送。';
+   else if(a.phase===0||a.phase===1)blocked='正在打开聊天记录，请稍候。';
+   else if(a.phase!==2)blocked='聊天服务已停止接收消息。';
+   else if(a.ambiguous)blocked='先选定本次消息所指的对象。';
+   else if(config.pending)blocked='正在保存模型配置，请稍候。';
+   else if(!config.ready){blocked='在设置中保存模型和密钥后即可发送。';settings=true;}
+   else if(draft&&((a.assistantTask||{}).operation_task||{}).visual_error)blocked='这份草图的图像检查未完成，无法继续修改。';
+   else if(draft&&draft.check===1)blocked='正在检查草图，完成后可继续修改。';
+   element('ai-model-propose').disabled=!!blocked||dailyWaiting||!element('ai-input').value.trim();
+   var hint=blocked;
+   if(!hint&&!a.priceReady)hint='计价缺失或已过期，消息只能保存到本地。';
+   else if(!hint&&!generalPriceReady(a)){hint='当前计价适用于 deepseek-flash，请在设置中选择该模型。';settings=true;}
+   if(a.attachmentNotice)hint=hint?hint+' '+a.attachmentNotice:a.attachmentNotice;
+   element('ai-composer-hint').textContent=hint;showElement('ai-composer-hint',!!hint);
+   showElement('ai-go-settings',settings);
+  }else element('ai-model-propose').disabled=dailyWaiting||!config.ready||config.pending||a.phase!==2;
   element('ai-attachment-add').disabled=dailyWaiting;element('ai-attachment-clear').disabled=dailyWaiting;
   element('ai-operation-redraft').disabled=dailyWaiting;
   element('ai-operate').disabled=dailyWaiting;element('ai-operate').textContent=dailyOperate?'代操作已选':'代操作';
@@ -831,8 +848,14 @@ element('ai-graph-cancel').disabled=!g.run_id||g.terminal;
   if(!r.terminal){
    if(aiCancelRun===r.run_id)return '正在停止，等待保存结果。';
    if(task.plan_waiting&&!a.draftImage)return '等待你核对并确认修改。';
-   if(a.active===r.run_id&&!task.plan_waiting)return op&&op.format_error_byte&&op.phase===0?
-    '方案格式有误，正在重新生成一次…':'正在处理…';
+   if(a.active===r.run_id&&!task.plan_waiting){
+    if(op&&op.phase===0&&op.format_error_byte)return '方案格式有误，正在重新生成一次…';
+    if(op&&(op.phase===1||op.phase===7))return '正在读取已选对象…';
+    if(op&&op.phase===4)return '正在提交已确认的修改…';
+    if(op&&op.phase===5)return '修改已提交，正在读回核对…';
+    if(op&&op.phase===8)return '正在检查草图…';
+    return '正在处理…';
+   }
    return '';
   }
   if(r.outcome==='completed')return '';
@@ -845,13 +868,15 @@ element('ai-graph-cancel').disabled=!g.run_id||g.terminal;
    operation_model_changed:'模型配置已变化。',target_or_profile_changed:'应用对象或模型配置已变化。',
    operation_deadline:'本次任务已过期。',disclosure_expired:'本次任务已过期。',
    assistant_request_limit:'本次请求额度已用完。',operation_billing_unavailable:'费用无法核对。',
-   assistant_usage_unknown:'费用无法核对。',operation_step_unconfirmed:'应用未确认本次修改。'};
+   assistant_usage_unknown:'费用无法核对。',operation_step_unconfirmed:'应用未确认本次修改。',
+   assistant_unplanned_function:'模型请求了本轮未开放的工具，已停止。',
+   operation_receipt_unverified:'应用提交回执无法核实。',operation_observation_unverified:'读回结果与提交回执不一致。'};
   return (r.outcome==='cancelled'?'已停止。':reasons[error]||'任务未完成。')+
-   (delivery==='remote_processing_unknown'?'远端结果未能确认。':delivery==='not_sent'?'当前请求未发送。':'')+
-   (op&&op.attempted===0?'画布或文档未修改。':op&&op.attempted>op.verified?'请核对应用中的实际结果。':'');
+   (delivery==='remote_processing_unknown'?'远端结果未能确认。':delivery==='not_sent'?'当前请求未发送。':delivery==='response_received'?'已收到模型回复。':'')+
+   (op&&op.attempted===0?'画布或文档未修改。':op&&op.committed>op.verified?'修改已提交，读回尚未确认。':op&&op.attempted>op.verified?'请核对应用中的实际结果。':'');
  }
  function paintConversation(a){
-  var task=a.assistantTask||{},r=a.run||{},messages=a.messages.items||[],note=a.unified?chatMessageNote(a):'';
+  var task=a.assistantTask||{},r=a.run||{},messages=(a.unified&&a.chatMessages?a.chatMessages:a.messages).items||[],note=a.unified?chatMessageNote(a):'';
   var partial=a.unified&&task.text_only&&!r.terminal?r.reply||'':'';
   var adjustment=a.unified&&(task.operation_task||{}).latest_adjustment||'';
   var key=JSON.stringify([messages,task.root_run,task.result,task.attachments,a.unified,r.run_id,note,partial,adjustment]);
@@ -939,7 +964,7 @@ element('ai-graph-cancel').disabled=!g.run_id||g.terminal;
   if(generalNodesKey!==nodeKey){generalNodesKey='';var nodes=element('ai-professional-tasks');clear(nodes);
     (task.nodes||[]).forEach(function(node){
      if(!a.unified){var title=document.createElement('span');title.className='label';title.textContent=node.outcome==='completed'?'步骤已完成':node.outcome?'步骤未完成':'正在处理应用步骤';nodes.appendChild(title);if(node.summary){var text=document.createElement('span');text.textContent=node.summary;nodes.appendChild(text);}}
-     if(node.undo_preview&&(!a.unified||r.terminal))nodes.appendChild(button('ai-undo-view-'+node.node,a.unified?'撤销这次修改':'查看此步骤的撤销范围','ai-undo-view',{id:a.selected,panel:node.node}));
+     if(node.undo_preview&&(!a.unified||r.terminal))nodes.appendChild(button('ai-undo-view-'+node.node,a.unified?(operation&&operation.committed>1?'撤销最后一步':'撤销这次修改'):'查看此步骤的撤销范围','ai-undo-view',{id:a.selected,panel:node.node}));
     });generalNodesKey=nodeKey;
   }
   var question=generalQuestion(a);
@@ -1050,6 +1075,20 @@ element('ai-continue').disabled=r.phase!==8;element('ai-send').disabled=a.phase!
   showElement('ai-operate',a.general&&!a.unified);
   element('ai-native-scope').textContent=a.unified?a.composerScope||'':'';
   showElement('ai-native-scope',a.unified&&!!a.composerScope);
+  element('ai-object-proof').textContent=a.objectProof||'none';
+  var options=a.objectChoices||[],optionsKey=JSON.stringify(options);
+  if(composerOptionsKey!==optionsKey){
+   var area=element('ai-object-choices');clear(area);
+   options.forEach(function(v,i){area.appendChild(button('ai-pick-object-'+i,v.label,'ai-chat-pick',{id:v.key}));});
+   composerOptionsKey=optionsKey;
+  }
+  showElement('ai-object-choices',a.unified&&a.ambiguous&&options.length>0);
+  element('ai-turn-proof').textContent=a.chatHistoryProof||'[]';
+  element('ai-turn-toggle').textContent=a.chatHistoryProof==='[]'?'引用上一轮':'移除引用';
+  showElement('ai-turn-toggle',a.unified&&!!a.previousTurn);
+  element('ai-chat-new').disabled=!!a.active||dailyWaiting;
+  element('ai-chat-toggle-object').textContent=a.textOnly?'关联当前应用':'仅聊文字';
+  showElement('ai-chat-toggle-object',a.unified&&!revising&&(a.textOnly||!!a.composerScope));
   element('ai-work-proof').textContent=a.composerWork||'none';
   element('ai-work-toggle').textContent=a.composerWork?'取消关联':'关联上次作品';
   showElement('ai-work-toggle',a.unified&&!!a.composerWorkCandidate);
@@ -1070,15 +1109,17 @@ element('ai-continue').disabled=r.phase!==8;element('ai-send').disabled=a.phase!
   }
   showElement('ai-operation-redraft',!!planError&&!generalTechnical());
   if(a.general&&failed)element('ai-status-line').textContent=planError||(replied?'模型已回复，任务处理未完成。':'发送未完成。');
-  if(a.general&&a.phase===6)hint='保存服务不可用，草稿已保留。';
-  else if(!config.ready)hint=a.unified?'先配好模型和密钥，即可发送消息。':'请在设置中保存模型并设置密钥。';
-  else if(a.general){
-   if(!a.priceReady)hint='计价缺失或已过期，消息只能保存到本地。';
-   else if(!generalPriceReady(a))hint='当前计价适用于 deepseek-flash，请在设置中选择该模型。';
-  }else hint=!failed?'消息先保存，确认后发送。':replied?'模型已回复，任务处理未完成，可查看详情。':'发送未完成，处理详情中可查看原因。';
-  if(a.attachmentNotice)hint=a.attachmentNotice;
-  element('ai-composer-hint').textContent=hint;showElement('ai-composer-hint',!!hint);
-  showElement('ai-go-settings',a.unified&&!config.ready&&a.phase===2);
+  if(!a.unified||generalTechnical()){
+   if(a.general&&a.phase===6)hint='保存服务不可用，草稿已保留。';
+   else if(!config.ready)hint='请在设置中保存模型并设置密钥。';
+   else if(a.general){
+    if(!a.priceReady)hint='计价缺失或已过期，消息只能保存到本地。';
+    else if(!generalPriceReady(a))hint='当前计价适用于 deepseek-flash，请在设置中选择该模型。';
+   }else hint=!failed?'消息先保存，确认后发送。':replied?'模型已回复，任务处理未完成，可查看详情。':'发送未完成，处理详情中可查看原因。';
+   if(a.attachmentNotice)hint=a.attachmentNotice;
+   element('ai-composer-hint').textContent=hint;showElement('ai-composer-hint',!!hint);
+   showElement('ai-go-settings',false);
+  }
   showElement('ai-attachment-clear',a.general&&!revising&&(a.draftAttachments||[]).length>0);showElement('ai-attachments',!revising&&(a.draftAttachments||[]).length>0);
   if(a.general&&!generalTechnical())paintDailySubmission(a);
   else if(r.terminal&&!realPending){element('ai-save-notice').textContent='';showElement('ai-save-notice',false);}

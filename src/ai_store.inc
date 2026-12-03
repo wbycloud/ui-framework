@@ -139,16 +139,23 @@ static char *ai_store_page(ui_ai_service_t *s,const ai_command_t *command)
   "SELECT seq,run_id,kind,payload,terminal FROM events WHERE seq>? ORDER BY seq LIMIT ?"};
  sqlite3_stmt *q=NULL;yyjson_mut_doc *d=yyjson_mut_doc_new(NULL);yyjson_mut_val *root=d?yyjson_mut_obj(d):NULL,*rows=d?yyjson_mut_arr(d):NULL;size_t used=0,length;uint64_t next=command->after;char *json=NULL;int more=0,rc;
  if(!root||!rows){yyjson_mut_doc_free(d);return NULL;}yyjson_mut_doc_set_root(d,root);yyjson_mut_obj_add_val(d,root,"items",rows);
- if(!ai_statement(s,sql[command->history],&q))goto done;sqlite3_bind_int64(q,1,(sqlite3_int64)command->after);sqlite3_bind_int(q,2,(int)command->limit+1);
+ int chat=command->history==UI_AI_MESSAGES&&command->id[0];
+ const char *chat_sql="SELECT m.seq,m.run_id,m.role,m.content,m.op_id,"
+   "(r.terminal=1 AND r.outcome='completed' AND r.targets='[]' AND json_extract(r.plan,'$.assistant_send')='composer'"
+   " AND json_extract(r.plan,'$.attachments')='[]') FROM messages m JOIN runs r ON r.id=m.run_id"
+   " WHERE (?1=0 OR m.seq<?1) AND substr(r.client,1,33)=?3||'-' ORDER BY m.seq DESC LIMIT ?2";
+ if(!ai_statement(s,chat?chat_sql:sql[command->history],&q))goto done;sqlite3_bind_int64(q,1,(sqlite3_int64)command->after);sqlite3_bind_int(q,2,(int)command->limit+1);
+ if(chat)ai_bind(q,3,command->id);
  while((rc=sqlite3_step(q))==SQLITE_ROW){size_t bytes=0;char *encoded;yyjson_mut_val *row;uint64_t id=(uint64_t)sqlite3_column_int64(q,0);
   if(yyjson_mut_arr_size(rows)==command->limit){more=1;break;}
   row=yyjson_mut_obj(d);yyjson_mut_obj_add_uint(d,row,"sequence",id);yyjson_mut_obj_add_strcpy(d,row,"run_id",(const char *)sqlite3_column_text(q,1));
   if(command->history==UI_AI_MESSAGES){yyjson_mut_obj_add_strcpy(d,row,"role",(const char *)sqlite3_column_text(q,2));yyjson_mut_obj_add_strcpy(d,row,"content",(const char *)sqlite3_column_text(q,3));yyjson_mut_obj_add_strcpy(d,row,"operation_id",(const char *)sqlite3_column_text(q,4));}
   else if(command->history==UI_AI_RUNS){yyjson_mut_obj_add_strcpy(d,row,"client_request_id",(const char *)sqlite3_column_text(q,2));yyjson_mut_obj_add_int(d,row,"phase",sqlite3_column_int(q,3));yyjson_mut_obj_add_strcpy(d,row,"outcome",(const char *)sqlite3_column_text(q,4));yyjson_mut_obj_add_strcpy(d,row,"input",(const char *)sqlite3_column_text(q,5));yyjson_mut_obj_add_bool(d,row,"terminal",sqlite3_column_int(q,6)!=0);}
   else{yyjson_mut_obj_add_strcpy(d,row,"type",(const char *)sqlite3_column_text(q,2));yyjson_mut_obj_add_strcpy(d,row,"payload",(const char *)sqlite3_column_text(q,3));yyjson_mut_obj_add_bool(d,row,"terminal",sqlite3_column_int(q,4)!=0);}
+  if(chat)yyjson_mut_obj_add_bool(d,row,"plain_turn",sqlite3_column_int(q,5)!=0);
   encoded=yyjson_mut_val_write(row,0,&bytes);if(!encoded)goto done;free(encoded);
   if(bytes+1>AI_PAGE-4096-used){if(!used)goto done;more=1;break;}
-  yyjson_mut_arr_add_val(rows,row);used+=bytes+1;next=id;
+  if(chat)yyjson_mut_arr_prepend(rows,row);else yyjson_mut_arr_add_val(rows,row);used+=bytes+1;next=id;
  }
  if(!more&&rc!=SQLITE_DONE)goto done;
  yyjson_mut_obj_add_uint(d,root,"next",more?next:0);yyjson_mut_obj_add_uint(d,root,"last",next);yyjson_mut_obj_add_bool(d,root,"has_more",more!=0);yyjson_mut_obj_add_uint(d,root,"kind",command->history);json=yyjson_mut_write(d,0,&length);if(length>AI_PAGE){free(json);json=NULL;}

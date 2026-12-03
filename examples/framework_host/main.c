@@ -60,7 +60,7 @@ typedef struct assistant_context_choice {
     yyjson_val *preset;
     ui_cap_target_v2_t target;
     char title[512],operation[65],adopted_source[65];
-    int supports_adopted,include_adopted;
+    int supports_adopted,include_adopted,registered_read,ambiguous;
 } assistant_context_choice_t;
 typedef struct assistant_submission {
     char id[65],version[65],attempt[65],run[65];
@@ -104,6 +104,10 @@ typedef struct host_window {
     uint64_t ai_assistant_generation;
     uint64_t ai_send_binding;
     char ai_excluded_adopted[65];
+    char ai_chat_id[33],ai_chat_last[65],ai_chat_excluded[65];
+    char ai_picked_scope[65];
+    int ai_text_only;
+    char *ai_chat_messages;
     int ai_unified,ai_inspect_request;
     ui_image_id_t ai_draft_image;
     uint64_t ai_draft_generation;

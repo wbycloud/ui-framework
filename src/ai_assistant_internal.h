@@ -52,7 +52,7 @@ typedef struct as_operation {
     uint64_t draft_generation;
     char draft_hash[65],visual_note[1025],visual_instruction[UI_AI_MAX_INPUT+1];
     char visual_error[96];
-    ai_graph_t *draft_commit;
+    ai_graph_t *last_commit;
     size_t format_error_byte;
 } as_operation_t;
 
@@ -81,7 +81,7 @@ static int as_worker(ui_ai_service_t *, ai_run_t *);
 static void as_ui(ui_ai_service_t *);
 static int as_node_ready(ui_ai_service_t *, ai_run_t *, unsigned);
 static int as_collect(ui_ai_service_t *, ai_run_t *);
-static int as_frame_complete(ui_ai_service_t *, ai_run_t *);
+static int as_frame_complete(ui_ai_service_t *, ai_run_t *,const char *);
 static int as_current(ui_ai_service_t *, ai_run_t *);
 static int ao_current(ui_ai_service_t *,ai_run_t *);
 static int ao_preflight(ui_ai_service_t *,ai_run_t *);

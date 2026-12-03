@@ -34,7 +34,17 @@ static int visual_fixture_send(host_window_t *s,const char *message)
 {
     schedule_refresh(s);pump(s);text(s,"ai-input",message);pump(s);
     ui_status_t status=ui_ai_model_fixture_light(s->ai,s->view,"ai-model-propose");
-    if(status)fprintf(stderr,"Unified qualified send status=%d\n",status);
+    if(status){
+        fprintf(stderr,"Qualified send status=%d projection=%llu/%llu valid=%d receipt=%s\n",status,
+            (unsigned long long)s->ai_projection_rendered,(unsigned long long)s->ai_projection_generation,
+            s->ai_display_valid,s->ai_submission.message?s->ai_submission.message:"");
+        const char *ids[]={"ai-model-propose","ai-composer-hint","ai-native-scope","ai-object-proof"};
+        for(size_t i=0;i<_countof(ids);++i){
+            ui_element_presentation_t p={0};p.size=sizeof(p);
+            if(!ui_web_view_get_presentation(s->view,ids[i],&p))
+                fprintf(stderr,"%s visible=%d enabled=%d value=%.250s\n",ids[i],p.visible,p.enabled,p.text_utf8?p.text_utf8:"");
+        }
+    }
     return status==UI_STATUS_OK;
 }
 
@@ -116,6 +126,47 @@ static int visual_fixture_reference(host_window_t *s)
 
 #include "assistant_attachment_input.inc"
 
+static int host_unified_image_read_tools(host_window_t *s,const wchar_t *package)
+{
+    s->ai_unified=1;
+    yyjson_doc_free(s->ai_release);
+    s->ai_release=NULL;
+    open_path(s,package);pump(s);
+    ui_app_instance_info_t app={0};
+    CHECK(get_instance(s,ui_workspace_active(s->workspace),&app));
+    CHECK(ui_ai_operation_register(app.host,"{\"version\":1,\"id\":\"view-summary\",\"title\":\"页面摘要\",\"resource\":\"browser.view\","
+        "\"observe\":{\"capability\":\"browser.snapshot\",\"fields\":[\"revision\",\"state\"]},\"actions\":[],\"max_actions\":0}")==UI_STATUS_OK);
+    assistant_context_choice_t choice={0};char caption[640];
+    CHECK(ai_composer_scope(s,&choice,caption)&&choice.registered_read&&strstr(caption,"页面摘要"));
+    /* Same registered app, without a reference image: its declared read is callable. */
+    char *read=general_read_wire("browser.snapshot"),*answer=general_wire("已读取当前页面。",0);
+    yyjson_mut_doc *sequence=yyjson_mut_doc_new(NULL);yyjson_mut_val *steps=yyjson_mut_arr(sequence);
+    yyjson_mut_doc_set_root(sequence,steps);
+    CHECK(read&&answer&&yyjson_mut_arr_add_strcpy(sequence,steps,read)&&yyjson_mut_arr_add_strcpy(sequence,steps,answer));
+    char *series=yyjson_mut_write(sequence,0,NULL);free(read);free(answer);yyjson_mut_doc_free(sequence);
+    CHECK(series&&!ui_ai_model_fixture(s->ai,1,series)&&!ui_ai_model_fixture(s->ai,5,"isolated-registered-read"));free(series);
+    CHECK(visual_fixture_send(s,"读取当前页面。")&&model_wait(s,"\"outcome\":\"completed\"")&&host_daily_idle(s));
+    CHECK(model_wait(s,"\"tool_calls\":1")&&s->ai->model_config->requests==2);
+    CHECK(visual_fixture_select_reference(s));
+    char *response=general_read_wire("browser.snapshot");
+    yyjson_mut_doc *d=yyjson_mut_doc_new(NULL);yyjson_mut_val *frames=yyjson_mut_arr(d);
+    yyjson_mut_doc_set_root(d,frames);
+    CHECK(response&&yyjson_mut_arr_add_strcpy(d,frames,response));free(response);
+    char *script=yyjson_mut_write(d,0,NULL);yyjson_mut_doc_free(d);
+    CHECK(script&&!ui_ai_model_fixture(s->ai,1,script));free(script);
+    CHECK(!ui_ai_model_fixture(s->ai,5,"isolated-image-read"));
+    if(!failures&&visual_fixture_send(s,"描述这张图片。")){
+        CHECK(model_wait(s,"\"terminal\":true")&&host_daily_idle(s));
+        yyjson_doc *request=host_daily_json(s->ai->model_config->fixture_body);
+        yyjson_val *tools=yyjson_obj_get(yyjson_doc_get_root(request),"tools");
+        CHECK(yyjson_is_arr(tools)&&yyjson_arr_size(tools)==0);
+        CHECK(model_wait(s,"assistant_unplanned_function")&&model_wait(s,"\"tool_calls\":0"));
+        CHECK(s->ai->model_config->requests==3);
+        yyjson_doc_free(request);
+    }else CHECK(0);
+    CHECK(close_host(s));return failures?1:0;
+}
+
 static int host_unified_context(host_window_t *s,const wchar_t *package)
 {
     ui_app_instance_info_t app={0};
@@ -134,6 +185,18 @@ static int host_unified_context(host_window_t *s,const wchar_t *package)
     CHECK(host_general_wait(s,"已读取当前对象")&&s->ai->model_config->requests==2&&
         !s->ai_draft_image&&host_operation_memory(app.host,10,"r1"));
     if(!failures)CHECK(visual_fixture_reference(s)&&s->ai->model_config->requests==3&&host_operation_memory(app.host,10,"r1"));
+    if(!failures){
+        click(s,"ai-chat-menu");click(s,"ai-chat-new");pump(s);
+        const char *plain[]={"先画耳廓。"};
+        CHECK(host_daily_hidden(s,"ai-native-scope")&&visual_fixture_responses(s,plain,1,0)&&
+            visual_fixture_send(s,"只聊画法。")&&model_wait(s,"\"outcome\":\"completed\"")&&host_daily_idle(s));
+        yyjson_doc *d=host_daily_json(s->ai->model_config->fixture_body);
+        yyjson_val *o=yyjson_doc_get_root(d);
+        CHECK(yyjson_arr_size(yyjson_obj_get(o,"input"))==1&&yyjson_arr_size(yyjson_obj_get(o,"tools"))==0);
+        yyjson_doc_free(d);
+        click(s,"ai-chat-menu");click(s,"ai-chat-toggle-object");pump(s);
+        CHECK(host_daily_visible(s,"ai-native-scope","内存文档")&&host_operation_memory(app.host,10,"r1"));
+    }
 finish:
     CHECK(close_host(s));printf("Unified context checks=%u failures=%u\n",checks,failures);return failures?1:0;
 }
@@ -205,6 +268,9 @@ static int host_unified_visual(host_window_t *s,const wchar_t *package,int mode)
     CHECK(s->ai->model_config->requests==(rejected?2u:4u)&&host_operation_memory(app.host,rejected?42:32,"r2"));
     CHECK(ui_ai_graph_fixture_light(s->ai,s->view,"ai-draft-adopt")!=UI_STATUS_OK);
     ui_element_presentation_t undo={0};undo.size=sizeof(undo);
+    DWORD undo_start=GetTickCount();
+    while(!host_daily_visible(s,"ai-undo-view-edit-1","撤销这次修改")&&GetTickCount()-undo_start<5000)pump(s);
+    fprintf(stderr,"Undo control after verified edit: %lu ms\n",GetTickCount()-undo_start);
     CHECK(!ui_web_view_get_presentation(s->view,"ai-undo-view-edit-1",&undo));
     CHECK(undo.visible&&undo.text_utf8&&!strcmp(undo.text_utf8,"撤销这次修改"));
     if(failures)goto finish;
@@ -322,6 +388,24 @@ static int host_unified_shell(host_window_t *s)
     if(failures)goto finish;
 
     text(s,"ai-input","兔子的耳朵怎么画？");pump(s);
+    /* Project a pending configuration while a typed message and an attachment notice coexist. */
+    yyjson_doc *saved_frame=host_daily_json(s->ai_state_sent);
+    yyjson_mut_doc *pending=saved_frame?yyjson_doc_mut_copy(saved_frame,NULL):NULL;
+    yyjson_mut_val *ai=pending?yyjson_mut_obj_get(yyjson_mut_doc_get_root(pending),"ai"):NULL;
+    yyjson_mut_val *config=yyjson_mut_obj_get(ai,"modelConfig");
+    CHECK(config&&yyjson_mut_set_bool(yyjson_mut_obj_get(config,"pending"),true));
+    yyjson_mut_obj_remove_key(ai,"attachmentNotice");
+    CHECK(yyjson_mut_obj_add_str(pending,ai,"attachmentNotice","附件未添加。"));
+    char *frame=pending?yyjson_mut_write(pending,0,NULL):NULL;
+    CHECK(frame&&ui_web_view_post_json(s->view,frame)==UI_STATUS_OK);
+    free(frame);yyjson_mut_doc_free(pending);yyjson_doc_free(saved_frame);
+    ui_element_presentation_t send={0};send.size=sizeof(send);
+    CHECK(!ui_web_view_get_presentation(s->view,"ai-model-propose",&send)&&!send.enabled);
+    CHECK(host_daily_visible(s,"ai-composer-hint","正在保存模型配置")&&host_daily_visible(s,"ai-composer-hint","附件未添加"));
+    CHECK(!ui_web_view_post_json(s->view,s->ai_state_sent));
+    CHECK(!ui_web_view_get_presentation(s->view,"ai-model-propose",&send)&&send.enabled&&
+        host_daily_hidden(s,"ai-composer-hint")&&host_daily_visible(s,"ai-input","兔子的耳朵怎么画？"));
+    if(failures)goto finish;
     uint64_t current=s->view->input_instance;
     s->view->input_instance=UINT64_MAX;
     CHECK(ui_ai_model_fixture_light(s->ai,s->view,"ai-model-propose")==UI_STATUS_VALIDATION_FAILED);
@@ -350,8 +434,9 @@ finish:
     CHECK(close_host(s));printf("Unified shell checks=%u failures=%u\n",checks,failures);return failures?1:0;
 }
 
-static int host_unified_table(host_window_t *s,const wchar_t *package,int copy)
+static int host_unified_table(host_window_t *s,const wchar_t *package,int mode)
 {
+    int copy=mode==1,native=mode==2;
     static const char set[]="{\"action\":\"test.edit\","
         "\"args\":{\"id\":\"9007199254741000\",\"column\":\"name\",\"text\":\"已复核\"},\"expect\":{\"text\":\"已复核\"}}";
     static const char bound[]="{\"reads\":{\"source\":{\"id\":\"9007199254741001\",\"column\":\"name\"}},\"action\":\"test.edit\","
@@ -360,25 +445,65 @@ static int host_unified_table(host_window_t *s,const wchar_t *package,int copy)
     s->ai_unified=1;ui_app_instance_info_t app={0};app.size=sizeof(app);
     open_path(s,package);pump(s);
     CHECK(get_instance(s,ui_workspace_active(s->workspace),&app)&&app.host&&host_operation_table_ready(s,app.host));
+    ui_app_instance_info_t other={0};other.size=sizeof(other);
+    if(native){
+        open_path(s,package);pump(s);
+        CHECK(get_instance(s,ui_workspace_active(s->workspace),&other)&&other.instance_id!=app.instance_id&&
+            host_operation_table_ready(s,other.host));
+        CHECK(!ui_workspace_activate(s->workspace,app.instance_id));pump(s);
+        char title[UI_WORKSPACE_TITLE_MAX_BYTES+1],named[sizeof(title)+80];
+        size_t bytes=0;
+        CHECK(!ui_workspace_get_instance_title(s->workspace,app.instance_id,title,sizeof(title),&bytes)&&bytes);
+        snprintf(named,sizeof(named),"在%s把第一行改成已复核。",title);
+        text(s,"ai-input",named);pump(s);
+        CHECK(host_daily_visible(s,"ai-native-scope","哪一个对象")&&host_daily_visible(s,"ai-pick-object-0",title)&&
+            host_daily_visible(s,"ai-pick-object-1",title));
+        CHECK(ui_ai_model_fixture_light(s->ai,s->view,"ai-model-propose")!=UI_STATUS_OK&&
+            !s->ai_run[0]&&!s->ai->model_config->requests);
+        click(s,"ai-pick-object-0");pump(s);
+        CHECK(host_daily_hidden(s,"ai-object-choices")&&host_daily_visible(s,"ai-native-scope",title));
+    }
     schedule_refresh(s);pump(s);
     CHECK(host_daily_visible(s,"ai-native-scope","表格单元格"));
     if(failures)goto finish;
     if(copy)CHECK(host_operation_seed(s,app.host,"state.document","test.edit",
         "{\"id\":\"9007199254741001\",\"column\":\"name\",\"text\":\"源格·实际值\"}",0));
     const char *responses[]={copy?bound:set,"{\"action\":\"edit\"}"};
-    CHECK(visual_fixture_responses(s,responses,2,0)&&
-        visual_fixture_send(s,copy?"把第二行名称复制到第一行，再核对。":"把第一行名称改成已复核。"));
+    if(native){
+        char *proposal=general_function_wire("xs_propose_0","{\"args\":{\"id\":\"9007199254741000\",\"column\":\"name\",\"text\":\"已复核\"},\"expect\":{\"text\":\"已复核\"}}");
+        char *step=general_wire(responses[1],0);
+        yyjson_mut_doc *d=yyjson_mut_doc_new(NULL);yyjson_mut_val *frames=yyjson_mut_arr(d);yyjson_mut_doc_set_root(d,frames);
+        CHECK(proposal&&step&&yyjson_mut_arr_add_strcpy(d,frames,proposal)&&yyjson_mut_arr_add_strcpy(d,frames,step));
+        free(step);free(proposal);
+        char *script=yyjson_mut_write(d,0,NULL);yyjson_mut_doc_free(d);
+        CHECK(script&&!ui_ai_model_fixture(s->ai,1,script)&&!ui_ai_model_fixture(s->ai,5,"isolated-table"));free(script);
+    }else CHECK(visual_fixture_responses(s,responses,2,0));
+    CHECK(visual_fixture_send(s,copy?"把第二行名称复制到第一行，再核对。":"把第一行名称改成已复核。"));
     if(failures)goto finish;
     CHECK(host_general_wait(s,"\"plan_waiting\":true")&&s->ai->model_config->requests==1&&
         host_operation_read(app.host,0,"editable",0,copy?2:1));
     if(failures)goto finish;
     CHECK(ui_ai_graph_fixture_light(s->ai,s->view,"ai-model-confirm")!=UI_STATUS_OK);
+    if(native){
+        CHECK(strstr(s->ai->model_config->fixture_body,"xs_propose_0")!=NULL);
+        CHECK(!ui_workspace_activate(s->workspace,other.instance_id));pump(s);
+    }
     click(s,"ai-view-scope");CHECK(host_general_binding(s,1));
     if(failures)goto finish;
     CHECK(ui_ai_graph_fixture_light(s->ai,s->view,"ai-model-confirm")==UI_STATUS_OK);
     CHECK(model_wait(s,"\"outcome\":\"completed\"")&&host_daily_idle(s));
     CHECK(host_general_wait(s,"\"verified\":1")&&s->ai->model_config->requests==2&&
         host_operation_read(app.host,0,copy?"源格·实际值":"已复核",0,copy?3:2));
+    if(native&&!failures){
+        CHECK(host_operation_read(other.host,0,"editable",0,1));
+        DWORD start=GetTickCount();
+        while(!host_daily_visible(s,"ai-undo-view-edit-1","撤销")&&GetTickCount()-start<5000)pump(s);
+        click(s,"ai-undo-view-edit-1");start=GetTickCount();
+        while(!s->ai_undo_binding&&GetTickCount()-start<5000)pump(s);
+        CHECK(s->ai_undo_binding&&!ui_ai_graph_fixture_light(s->ai,s->view,"ai-node-undo"));
+        CHECK(host_general_wait(s,"\"undo_finished\":true")&&host_operation_read(app.host,0,"editable",0,3)&&
+            host_operation_read(other.host,0,"editable",0,1));
+    }
 finish:
     CHECK(close_host(s));printf("Unified table checks=%u failures=%u\n",checks,failures);return failures?1:0;
 }

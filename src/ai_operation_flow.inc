@@ -409,7 +409,7 @@ static ui_status_t ao_packet(ui_ai_service_t *s,ai_run_t *r,yyjson_val *spec,yyj
             strcpy_s(op->readback,65,ag_str(action,"readback"));
             strcpy_s(op->capability,256,ag_str(action,"capability"));
         }
-        if(phase==AO_VERIFY&&op->png)op->draft_commit=old;
+        if(phase==AO_VERIFY){ai_graph_free(s,op->last_commit);op->last_commit=old;}
         else ai_graph_free(s,old);
         g=NULL;
     }
@@ -707,14 +707,14 @@ static void ao_ui_step(ui_ai_service_t *s,ai_run_t *r,yyjson_val *spec,yyjson_va
         else{
             strcpy_s(op->revision,128,op->next_revision);op->verified=op->committed;
             ao_continue(s,r,spec,plan,facts);
-            if(op->draft_commit&&op->phase==AO_DONE){
+            if(op->last_commit&&op->phase==AO_DONE){
                 /* The verify packet has settled. Restore the actual edit and its
                  * existing undo receipt to the terminal graph, without rearming it. */
                 EnterCriticalSection(&s->lock);
-                ai_graph_t *commit=op->draft_commit;
+                ai_graph_t *commit=op->last_commit;
                 commit->version=g->version;commit->persisted=g->persisted;commit->confirmed=0;
                 commit->needs_scope=0;commit->scope_until=0;ag_dirty(commit);
-                r->graph=commit;op->draft_commit=NULL;ai_graph_free(s,g);
+                r->graph=commit;op->last_commit=NULL;ai_graph_free(s,g);
                 LeaveCriticalSection(&s->lock);
             }
         }

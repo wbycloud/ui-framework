@@ -114,7 +114,13 @@ static int ai_model_panel_action(host_window_t *s,host_action_t *a)
   if(s->ai_unified&&a->command)s->ai_inspect_request=!strcmp(a->command,"inspect");
   ai_projection_invalidate(s);schedule_refresh(s);ui_ai_release(config);return 1;
  }
- if(!strcmp(a->action,"ai-model-draft")){yyjson_doc *d=a->params&&strlen(a->params)<=65536?yyjson_read(a->params,strlen(a->params),0):NULL;if(d&&yyjson_is_obj(yyjson_doc_get_root(d)))replace_text(&s->ai_draft,a->params);yyjson_doc_free(d);ui_ai_release(config);return 1;}
+ if(!strcmp(a->action,"ai-model-draft")){
+  yyjson_doc *d=a->params&&strlen(a->params)<=65536?yyjson_read(a->params,strlen(a->params),0):NULL;
+  if(d&&yyjson_is_obj(yyjson_doc_get_root(d))&&(!s->ai_draft||strcmp(s->ai_draft,a->params))){
+   replace_text(&s->ai_draft,a->params);if(s->ai_unified)schedule_refresh(s);
+  }
+  yyjson_doc_free(d);ui_ai_release(config);return 1;
+ }
  else if(!strcmp(a->action,"ai-model-catalog")){status=ai_model_catalog(s,read_id(a->id),a->panel,(size_t)read_id(a->command),(size_t)read_id(a->params));}
  else if(!strcmp(a->action,"ai-model-copy")){status=ai_model_copy_diagnostic(s);snprintf(s->ai_copy_notice,sizeof(s->ai_copy_notice),status?"诊断复制失败：status=%d Win32=%lu；任务和凭据错误保留":"已复制脱敏诊断；未授权、未提交、未发送",status,s->ai_copy_error);schedule_refresh(s);ui_ai_release(config);return 1;}
  else if(config&&!strcmp(a->action,"ai-model-save")){ui_ai_model_profile_t p={0};p.size=sizeof(p);p.version=1;p.profile_id="deepseek";p.protocol_profile="deepseek-responses-v1";p.origin="https://api.deepseek.com";p.model_id=a->answer;

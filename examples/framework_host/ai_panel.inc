@@ -11,6 +11,9 @@ static void ai_panel_event(const ui_ai_event_t *event,void *data)
     if(!strcmp(event->type,"finished"))s->ai_refresh_history=1;
     if(!strcmp(event->type,"history")){
         if(!strcmp(event->query_id,"panel-runs"))replace_text(&s->ai_runs,event->payload);
+        else if(!strncmp(event->query_id,"chat-",5)){
+            if(!strcmp(event->query_id+5,s->ai_chat_id)){replace_text(&s->ai_chat_messages,event->payload);++s->ai_projection_generation;}
+        }
         else replace_text(&s->ai_messages,event->payload);
     }
     if(!strcmp(event->type,"query")&&!strcmp(event->query_id,s->ai_query_id)){
@@ -136,6 +139,21 @@ static int ai_panel_action(host_window_t *s,host_action_t *action)
     else if(!strcmp(action->action,"ai-answer"))status=ui_ai_answer(s->ai,action->id,action->command,action->token,action->answer);
     else if(!strcmp(action->action,"ai-history"))status=ui_ai_history(s->ai,action->command&&!strcmp(action->command,"runs")?"panel-runs":"panel-messages",action->command&&!strcmp(action->command,"runs")?UI_AI_RUNS:UI_AI_MESSAGES,read_id(action->id),16);
     else if(!strcmp(action->action,"ai-select")){
+        if(s->ai_unified&&action->id&&s->ai_runs){
+            yyjson_doc *records=yyjson_read(s->ai_runs,strlen(s->ai_runs),0);
+            yyjson_val *row,*list=yyjson_obj_get(yyjson_doc_get_root(records),"items");size_t i,n;
+            yyjson_arr_foreach(list,i,n,row){
+                if(!yyjson_equals_str(yyjson_obj_get(row,"run_id"),action->id))continue;
+                const char *client=yyjson_get_str(yyjson_obj_get(row,"client_request_id"));
+                char chat[33]="";
+                if(client&&strlen(client)==63&&strspn(client,"0123456789abcdef")==32&&client[32]=='-')
+                    memcpy(chat,client,32);
+                if(strcmp(chat,s->ai_chat_id)){free(s->ai_chat_messages);s->ai_chat_messages=NULL;}
+                strcpy_s(s->ai_chat_id,33,chat);s->ai_chat_excluded[0]=0;
+                strcpy_s(s->ai_chat_last,65,chat[0]?action->id:"");s->ai_refresh_history=1;break;
+            }
+            yyjson_doc_free(records);
+        }
         if(!action->id||strlen(action->id)!=64||s->ai_query_generation==UINT64_MAX)goto failed;strcpy_s(s->ai_run,sizeof(s->ai_run),action->id);free(s->ai_stored_run);s->ai_stored_run=NULL;s->ai_stored_id[0]=0;s->ai_query_pending=1;replace_text(&s->ai_query_error,"");snprintf(s->ai_query_id,sizeof(s->ai_query_id),"host-run-%llu",(unsigned long long)++s->ai_query_generation);status=ui_ai_query_run(s->ai,s->ai_query_id,action->id);if(status){s->ai_query_pending=0;replace_text(&s->ai_query_error,"异步任务读取未接纳");}
     }
 failed:if(status!=UI_STATUS_OK){char message[128];snprintf(message,sizeof(message),"AI request rejected (%d); input retained, no automatic retry",status);replace_text(&s->ai_error,message);}else replace_text(&s->ai_error,"");schedule_refresh(s);return 1;
@@ -149,7 +167,9 @@ static void ai_panel_tick(host_window_t *s)
       if(state.phase==UI_AI_READY)ai_panel_edit_bindings(s);}ui_ai_release(edit);}
     ai_panel_graph_tick(s,state.phase);
     if(s->ai_refresh_history&&state.phase==UI_AI_READY){
-        if(ui_ai_history(s->ai,"panel-messages",UI_AI_MESSAGES,0,16)==UI_STATUS_OK&&ui_ai_history(s->ai,"panel-runs",UI_AI_RUNS,0,16)==UI_STATUS_OK)s->ai_refresh_history=0;
+        char query[40];snprintf(query,sizeof(query),"chat-%s",s->ai_chat_id);
+        if((!s->ai_unified||!s->ai_chat_id[0]||!ui_ai_chat_history(s->ai,query,s->ai_chat_id,0,32))&&
+           !ui_ai_history(s->ai,"panel-messages",UI_AI_MESSAGES,0,16)&&!ui_ai_history(s->ai,"panel-runs",UI_AI_RUNS,0,16))s->ai_refresh_history=0;
     }
 }
 static void ai_panel_free(host_window_t *s)

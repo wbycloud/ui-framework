@@ -8,6 +8,8 @@
 
 ## 当前版本与开发入口
 
+通过新版正式宿主 `framework_host.exe` 打开的所有 `.uapp` 共用日常 AI 助手。点击标题栏的「AI」即可聊天。需要读写应用数据时，由应用通过公共 SDK 登记对象、可读字段和允许的操作。自行创建原生窗口的嵌入式应用可按自己的界面接入。 [助手使用与 SDK 接入](docs/xuanshu-chat-turns.md)
+
 应用助手的受控代操作接入、表格和 EDA 样例及本地启动入口见 [应用代操作](docs/xuanshu-operation-entry.md) 与 [匹配验证](docs/validation/xuanshu-operation-tasks-validation.md)。
 
 | 项目 | 当前开发值 | 定义位置 |

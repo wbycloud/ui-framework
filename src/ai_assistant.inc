@@ -17,7 +17,7 @@ static void as_free(ui_ai_service_t *s,as_run_t *a)
         free(a->operation->png);
         free(a->operation->adopted_context);
         free(a->operation->adopted_image);
-        ai_graph_free(s,a->operation->draft_commit);
+        ai_graph_free(s,a->operation->last_commit);
     }
     free(a->operation);
     free(a);
@@ -333,7 +333,8 @@ static ui_status_t ao_scope(ui_ai_service_t *s,const ui_ai_assistant_request_t *
         if(!status)status=ui_cap_operation_get(app.host,name,&a->scope,&check_readiness);
         yyjson_doc *spec=a->scope?yyjson_read(a->scope,strlen(a->scope),0):NULL;
         yyjson_val *root=yyjson_doc_get_root(spec);
-        if(!status&&!yyjson_equals_str(yyjson_obj_get(root,"resource"),target->resource.resource_id))status=UI_STATUS_VALIDATION_FAILED;
+        if(!status&&(!yyjson_arr_size(yyjson_obj_get(root,"actions"))||
+           !yyjson_equals_str(yyjson_obj_get(root,"resource"),target->resource.resource_id)))status=UI_STATUS_VALIDATION_FAILED;
         if(!status){
             a->operation=calloc(1,sizeof(*a->operation));
             if(!a->operation)status=UI_STATUS_OUT_OF_MEMORY;

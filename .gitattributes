@@ -32,5 +32,6 @@
 # Configure-time dependency locks and the meter profile use exact byte hashes.
 /third_party/** -text -whitespace
 /tools/br2_meter/profile.json -text whitespace=cr-at-eol
+/tools/br2_meter/vision-profile.json -text
 /tools/br2_meter/tokenizer.json -text -whitespace
 /samples/** -text -whitespace

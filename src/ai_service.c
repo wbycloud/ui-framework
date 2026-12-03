@@ -170,6 +170,11 @@ static ui_status_t ai_command(ui_ai_service_t *s,const char *query,const char *r
  c=&s->commands[(s->cmd_head+s->cmd_count)%AI_COMMANDS];memset(c,0,sizeof(*c));c->kind=command;strcpy_s(c->query,sizeof(c->query),query);if(run)strcpy_s(c->id,sizeof(c->id),run);c->history=kind;c->after=after;c->limit=limit;++s->cmd_count;(void)ai_start_locked(s);LeaveCriticalSection(&s->lock);return UI_STATUS_OK;
 }
 ui_status_t ui_ai_history(ui_ai_service_t *s,const char *query,ui_ai_history_kind_t kind,uint64_t after,size_t limit){return ai_command(s,query,NULL,kind,after,limit,1);}
+ui_status_t ui_ai_chat_history(ui_ai_service_t *s,const char *query,const char *chat,uint64_t before,size_t limit)
+{
+ if(!chat||strlen(chat)!=32||strspn(chat,"0123456789abcdef")!=32)return UI_STATUS_INVALID_ARGUMENT;
+ return ai_command(s,query,chat,UI_AI_MESSAGES,before,limit,1);
+}
 ui_status_t ui_ai_query_run(ui_ai_service_t *s,const char *query,const char *id){return ai_command(s,query,id,UI_AI_RUNS,0,1,2);}
 ui_status_t ui_ai_cancel(ui_ai_service_t *s,const char *id)
 {int at;if(!ai_ui(s)||!ai_id(id))return UI_STATUS_INVALID_ARGUMENT;EnterCriticalSection(&s->lock);at=ai_find(s,id);if(at<0){LeaveCriticalSection(&s->lock);return UI_STATUS_NOT_FOUND;}if(!s->runs[at].terminal&&!s->runs[at].cancel){s->runs[at].cancel=1;s->runs[at].cancel_at=ai_now(s);s->runs[at].phase=UI_AI_CANCEL_REQUESTED;s->runs[at].committed=0;ai_graph_cancelled(s,s->runs[at].graph);}(void)ai_start_locked(s);LeaveCriticalSection(&s->lock);return UI_STATUS_OK;}

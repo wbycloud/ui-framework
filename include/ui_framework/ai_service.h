@@ -70,6 +70,10 @@ UI_API ui_status_t ui_ai_answer(ui_ai_service_t *,const char *run_id,const char 
     const char *operation_id,const char *answer_utf8);
 UI_API ui_status_t ui_ai_history(ui_ai_service_t *,const char *query_id,
     ui_ai_history_kind_t,uint64_t after,size_t limit);
+/* Recent messages from client IDs beginning with "<32 lowercase hex chat ID>-".
+ * Rows are in display order. Pass next as before to request an older page. */
+UI_API ui_status_t ui_ai_chat_history(ui_ai_service_t *,const char *query_id,
+    const char *chat_id,uint64_t before,size_t limit);
 /* New linked run, explicit fresh target bindings; never replay the old tools. */
 UI_API ui_status_t ui_ai_continue(ui_ai_service_t *,const char *old_run_id,
     const ui_ai_task_request_t *,char new_run_id[65]);

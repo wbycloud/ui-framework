@@ -129,25 +129,75 @@ static void ai_operation_resolve(host_window_t *s,const char *input,assistant_su
             assistant_context_choice_t *choice=&receipt->choices[receipt->count++];
             memset(choice,0,sizeof(*choice));choice->target=target;
             strcpy_s(choice->operation,sizeof(choice->operation),id);
+            choice->registered_read=yyjson_arr_size(yyjson_obj_get(row,"actions"))==0;
+            if(choice->registered_read)strcpy_s(choice->target.scope_json,sizeof(choice->target.scope_json),"{\"access\":\"read\"}");
             choice->supports_adopted=yyjson_is_str(yyjson_obj_get(row,"adopted_revision_action"));
             _snprintf_s(choice->title,sizeof(choice->title),_TRUNCATE,"%s · %s",label,business);
         }
         yyjson_doc_free(d);
     }
-    if(overflow){receipt->count=0;receipt->message="有多个可代操作对象，请写出确切的标签名称。";}
+    if(overflow){receipt->count=0;receipt->phase=AI_SUBMIT_CHOOSE;receipt->message="有多个可代操作对象，请写出确切的标签名称。";}
     else if(!receipt->count)receipt->message="所指应用没有登记可代操作的业务范围。可以切换应用或改为提问。";
 }
 
-static int ai_composer_scope(host_window_t *s,assistant_context_choice_t *choice,char caption[640])
+/* Only consecutive persisted messages from the displayed chat can be quoted. */
+static int ai_chat_pair(host_window_t *s,char ids[64])
+{
+    if(!s->ai_chat_last[0]||!s->ai_chat_messages||s->ai_attachment_count)return 0;
+    yyjson_doc *d=yyjson_read(s->ai_chat_messages,strlen(s->ai_chat_messages),0);
+    yyjson_val *rows=yyjson_obj_get(yyjson_doc_get_root(d),"items");
+    size_t count=yyjson_arr_size(rows);
+    yyjson_val *question=count>=2?yyjson_arr_get(rows,count-2):NULL,*reply=yyjson_arr_get_last(rows);
+    int eligible=yyjson_get_bool(yyjson_obj_get(reply,"plain_turn"))&&
+        yyjson_equals_str(yyjson_obj_get(reply,"run_id"),s->ai_chat_last)&&
+        yyjson_equals_str(yyjson_obj_get(question,"run_id"),s->ai_chat_last)&&
+        yyjson_equals_str(yyjson_obj_get(question,"role"),"user")&&yyjson_equals_str(yyjson_obj_get(reply,"role"),"assistant")&&
+        yyjson_get_len(yyjson_obj_get(question,"content"))+yyjson_get_len(yyjson_obj_get(reply,"content"))<=UI_AI_MAX_INPUT;
+    if(eligible&&strcmp(s->ai_chat_excluded,s->ai_chat_last))
+        snprintf(ids,64,"[%llu,%llu]",(unsigned long long)yyjson_get_uint(yyjson_obj_get(question,"sequence")),
+            (unsigned long long)yyjson_get_uint(yyjson_obj_get(reply,"sequence")));
+    yyjson_doc_free(d);return eligible;
+}
+
+static int ai_context_proof(const assistant_context_choice_t *choice,char proof[65])
+{
+    const ui_cap_target_v2_t *target=&choice->target;
+    if(!target->resource.instance_id){strcpy_s(proof,65,"none");return 1;}
+    json_buffer_t j={0};json_format(&j,"[%llu,%u,",(unsigned long long)target->resource.instance_id,(unsigned)target->resource.kind);
+    const char *parts[]={target->resource.host_epoch,target->resource.open_epoch,target->resource.resource_id,
+        target->expected_revision,target->scope_json,choice->operation};
+    for(size_t i=0;i<_countof(parts);++i){if(i)json_append(&j,",");json_string(&j,parts[i]);}
+    json_append(&j,"]");int ok=!j.failed&&ai_projection_hash(j.text,j.length,proof);free(j.text);return ok;
+}
+
+static int ai_composer_choices(host_window_t *s,assistant_context_choice_t *choice,char caption[640],json_buffer_t *options)
 {
     caption[0]=0;
+    if(s->ai_text_only)return 0;
     uint64_t instance=ui_workspace_active(s->workspace);
     ui_app_instance_info_t app;
     if(!instance||!get_instance(s,instance,&app)||app.closing)return 0;
     assistant_submission_t selected={0};
-    ai_operation_resolve(s,"",&selected);
-    if(selected.count==1){
-        *choice=selected.choices[0];
+    ui_element_presentation_t input={0};input.size=sizeof(input);
+    if(s->view)(void)ui_web_view_get_presentation(s->view,"ai-input",&input);
+    ai_operation_resolve(s,input.text_utf8,&selected);
+    unsigned pick=0;
+    if(selected.count>1||selected.phase==AI_SUBMIT_CHOOSE){
+        int found=0;
+        for(unsigned i=0;i<selected.count;++i){
+            char proof[65];if(!ai_context_proof(&selected.choices[i],proof))continue;
+            if(options){if(options->length)json_append(options,",");json_append(options,"{\"label\":");json_string(options,selected.choices[i].title);
+                json_append(options,",\"key\":");json_string(options,proof);json_append(options,"}");}
+            if(!strcmp(proof,s->ai_picked_scope)){pick=i;found=1;}
+        }
+        if(!found){choice->ambiguous=1;strcpy_s(caption,640,"你指的是哪一个对象？请选择或写出完整标签名。");return 0;}
+    }
+    if(selected.count){
+        *choice=selected.choices[pick];
+        if(!get_instance(s,choice->target.resource.instance_id,&app)||app.closing)return 0;
+        if(choice->registered_read){
+            _snprintf_s(caption,640,_TRUNCATE,"「%s」 · 仅读取登记字段",choice->title);return 1;
+        }
         int preview=0;
         (void)ui_ai_operation_preview_supported(app.host,choice->operation,&preview);
         if(preview&&choice->supports_adopted){
@@ -169,7 +219,6 @@ static int ai_composer_scope(host_window_t *s,assistant_context_choice_t *choice
             "「%s」 · 读取登记数据 · 写入前核对",choice->title);
         return 1;
     }
-    if(selected.count>1)return 0;
     yyjson_val *release=yyjson_doc_get_root(s->ai_release),*presets=yyjson_obj_get(release,"read_presets");
     size_t count=yyjson_arr_size(presets);
     if(count>32)return 0;
@@ -187,6 +236,28 @@ static int ai_composer_scope(host_window_t *s,assistant_context_choice_t *choice
         _snprintf_s(caption,640,_TRUNCATE,"「%s」 · %s",choice->title,label?label:"读取登记数据");
     }
     return found;
+}
+static int ai_composer_scope(host_window_t *s,assistant_context_choice_t *choice,char caption[640])
+{return ai_composer_choices(s,choice,caption,NULL);}
+
+static yyjson_doc *ai_registered_read_scope(host_window_t *s,const assistant_context_choice_t *choice)
+{
+    ui_app_instance_info_t app;char *raw=NULL;
+    if(!get_instance(s,choice->target.resource.instance_id,&app)||app.closing||ui_ai_operation_list(app.host,&raw))return NULL;
+    yyjson_doc *d=yyjson_read(raw,strlen(raw),0),*result=NULL;ui_capability_release(raw);
+    yyjson_val *row;size_t i,n;
+    yyjson_arr_foreach(yyjson_doc_get_root(d),i,n,row){
+        if(!yyjson_equals_str(yyjson_obj_get(row,"id"),choice->operation)||
+           !yyjson_equals_str(yyjson_obj_get(row,"resource"),choice->target.resource.resource_id)||
+           yyjson_arr_size(yyjson_obj_get(row,"actions")))continue;
+        yyjson_mut_doc *p=yyjson_mut_doc_new(NULL);
+        yyjson_val *observe=yyjson_obj_get(row,"observe");
+        yyjson_mut_val *o=p?yyjson_val_mut_copy(p,observe):NULL;
+        if(o&&yyjson_mut_obj_add_strcpy(p,o,"app_id",app.app_id)&&
+           yyjson_mut_obj_add_strcpy(p,o,"resource",choice->target.resource.resource_id))result=yyjson_mut_val_imut_copy(o,NULL);
+        yyjson_mut_doc_free(p);break;
+    }
+    yyjson_doc_free(d);return result;
 }
 
 static ui_status_t ai_context_scope(host_window_t *s,const assistant_context_choice_t *choice,

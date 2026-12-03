@@ -111,12 +111,16 @@ static ui_status_t ai_assistant_native_submit(void *data)
     if(ui_web_view_get_presentation(s->view,"ai-input",&p)||!p.visible||!p.text_utf8||
        !p.text_utf8[strspn(p.text_utf8," \r\n\t")]||strlen(p.text_utf8)>UI_AI_MAX_INPUT)return UI_STATUS_VALIDATION_FAILED;
     char *input=_strdup(p.text_utf8);if(!input)return UI_STATUS_OUT_OF_MEMORY;
-    GUID guid;
-    if(FAILED(CoCreateGuid(&guid))){free(input);return UI_STATUS_PLATFORM_ERROR;}
+    GUID guid;char nonce[33];
+    for(int i=s->ai_chat_id[0]?1:0;i<2;++i){
+        if(FAILED(CoCreateGuid(&guid))){free(input);return UI_STATUS_PLATFORM_ERROR;}
+        snprintf(nonce,sizeof(nonce),"%08lx%04x%04x%02x%02x%02x%02x%02x%02x%02x%02x",
+            (unsigned long)guid.Data1,guid.Data2,guid.Data3,guid.Data4[0],guid.Data4[1],guid.Data4[2],guid.Data4[3],
+            guid.Data4[4],guid.Data4[5],guid.Data4[6],guid.Data4[7]);
+        if(!i)strcpy_s(s->ai_chat_id,33,nonce);
+    }
     memset(r,0,sizeof(*r));r->native=1;r->phase=AI_SUBMIT_SAVING;
-    snprintf(r->id,sizeof(r->id),"send-%08lx-%04x-%04x-%02x%02x%02x%02x%02x%02x%02x%02x",
-        (unsigned long)guid.Data1,(unsigned)guid.Data2,(unsigned)guid.Data3,
-        guid.Data4[0],guid.Data4[1],guid.Data4[2],guid.Data4[3],guid.Data4[4],guid.Data4[5],guid.Data4[6],guid.Data4[7]);
+    snprintf(r->id,sizeof(r->id),"%s-%.30s",s->ai_chat_id,nonce);
     strcpy_s(r->version,sizeof(r->version),version);
     ui_status_t status=UI_STATUS_VALIDATION_FAILED;
     assistant_context_choice_t context={0};char caption[640];
@@ -124,7 +128,13 @@ static ui_status_t ai_assistant_native_submit(void *data)
     int with_context=0;
     if(revise)strcpy_s(caption,sizeof(caption),assistant_revision_caption);
     else with_context=ai_composer_scope(s,&context,caption);
+    char history[64]="[]",params[96];
+    if(!revise&&!with_context&&!caption[0])ai_chat_pair(s,history);
+    if(strcmp(history,"[]"))strcpy_s(caption,sizeof(caption),"引用上一轮文字问答");
     r->message="发送范围已变化。请核对当前对象，本次消息仍在输入框。";
+    char proof[65];
+    if(context.ambiguous||!ai_context_proof(&context,proof)||ui_web_view_get_presentation(s->view,"ai-object-proof",&p)||strcmp(p.text_utf8,proof))goto done;
+    if(ui_web_view_get_presentation(s->view,"ai-turn-proof",&p)||strcmp(p.text_utf8,history))goto done;
     if(s->view->input_instance!=ui_workspace_active(s->workspace)||
        ui_web_view_get_presentation(s->view,"ai-native-scope",&p)||
        (caption[0]?(!p.visible||!p.text_utf8||strcmp(p.text_utf8,caption)):p.visible))goto done;
@@ -140,13 +150,15 @@ static ui_status_t ai_assistant_native_submit(void *data)
         }
     }
     r->message=NULL;
-    host_action_t action={0};action.token=r->id;action.answer=input;action.params="{\"history\":\"[]\"}";
+    snprintf(params,sizeof(params),"{\"history\":\"%s\"}",history);
+    host_action_t action={0};action.token=r->id;action.answer=input;action.params=params;
     if(revise){
         status=ui_ai_assistant_revise_draft(s->ai,s->ai_run,s->ai_draft_generation,input);
         if(!status){r->phase=AI_SUBMIT_SAVED;strcpy_s(r->run,65,s->ai_run);}
     }else{
         status=ai_assistant_propose(s,&action,with_context?&context:NULL,0);
         if(!status){
+            strcpy_s(s->ai_chat_last,65,s->ai_run);s->ai_chat_excluded[0]=0;
             ai_assistant_attachments_clear(s);
             if(!strcmp(s->ai_excluded_adopted,context.adopted_source))s->ai_excluded_adopted[0]=0;
         }

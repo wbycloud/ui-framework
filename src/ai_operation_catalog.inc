@@ -49,6 +49,17 @@ static int op_projection(yyjson_val *fields,yyjson_val *schema)
     }
     return 1;
 }
+static int op_read_fields(yyjson_val *fields,yyjson_val *schema)
+{
+    if(!yyjson_is_arr(fields)||!yyjson_arr_size(fields)||yyjson_arr_size(fields)>16)return 0;
+    yyjson_val *props=yyjson_obj_get(schema,"properties"),*field;size_t i,n;
+    yyjson_arr_foreach(fields,i,n,field){
+        const char *name=yyjson_get_str(field);
+        if(!name||strlen(name)!=yyjson_get_len(field)||!ui_cap_text(name,127,0)||!yyjson_obj_get(props,name))return 0;
+        for(size_t j=0;j<i;++j)if(yyjson_equals_str(yyjson_arr_get(fields,j),name))return 0;
+    }
+    return 1;
+}
 
 static capability_t *op_capability(registry_t *r,resource_t *resource,yyjson_val *spec,int write)
 {
@@ -72,12 +83,13 @@ static int op_check_spec(registry_t *r,yyjson_val *root,yyjson_mut_doc *normaliz
     if(!target||target->retiring||!yyjson_is_obj(root)||yyjson_obj_size(root)!=(adopted?8u:7u)||
        !yyjson_is_uint(yyjson_obj_get(root,"version"))||yyjson_get_uint(yyjson_obj_get(root,"version"))!=1||
        !op_text(root,"id",64)||!op_text(root,"title",127)||
-       !yyjson_is_arr(actions)||!yyjson_arr_size(actions)||yyjson_arr_size(actions)>8||
+       !yyjson_is_arr(actions)||yyjson_arr_size(actions)>8||
        (adopted&&(!replacement||yyjson_arr_size(actions)<2))||
-       !yyjson_is_uint(max)||!yyjson_get_uint(max)||yyjson_get_uint(max)>8)return 0;
+       !yyjson_is_uint(max)||(!yyjson_get_uint(max))!=(!yyjson_arr_size(actions))||yyjson_get_uint(max)>8)return 0;
 
     yyjson_mut_val *copy=normalized?yyjson_mut_doc_get_root(normalized):NULL;
     capability_t *reader=op_capability(r,target,observe,0);if(!reader)return 0;
+    if(!yyjson_arr_size(actions)&&ui_cap_json_validate(reader->input,"{}",2))return 0;
     int replacement_found=0;
     for(size_t i=0;i<=yyjson_arr_size(actions);++i){
         yyjson_val *spec=i?yyjson_arr_get(actions,i-1):observe;
@@ -91,7 +103,8 @@ static int op_check_spec(registry_t *r,yyjson_val *root,yyjson_mut_doc *normaliz
             yyjson_doc *input=yyjson_read(cap->input,strlen(cap->input),0),*output=yyjson_read(cap->output,strlen(cap->output),0);
             yyjson_mut_val *row=i?yyjson_mut_arr_get(yyjson_mut_obj_get(copy,"actions"),i-1):yyjson_mut_obj_get(copy,"observe");
             yyjson_doc *read=i?yyjson_read(reader->input,strlen(reader->input),0):NULL;
-            int ok=input&&output&&op_projection(fields,yyjson_doc_get_root(output))&&
+            int ok=input&&output&&(yyjson_arr_size(actions)?op_projection(fields,yyjson_doc_get_root(output)):
+                op_read_fields(fields,yyjson_doc_get_root(output)))&&
                 (!i||(read&&op_action_sources(spec,fields,yyjson_doc_get_root(read),yyjson_doc_get_root(input))))&&
                 yyjson_mut_obj_add_val(normalized,row,"input_schema",yyjson_val_mut_copy(normalized,yyjson_doc_get_root(input)))&&
                 yyjson_mut_obj_add_strcpy(normalized,row,"descriptor_hash",cap->hash);
@@ -125,7 +138,8 @@ static ui_status_t op_register(ui_host_t *host,const char *raw,ui_ai_operation_p
     if(op_find(r,id)){yyjson_doc_free(d);return UI_STATUS_ALREADY_EXISTS;}
     yyjson_mut_doc *normalized=yyjson_doc_mut_copy(d,NULL);
     if(!status&&!normalized)status=UI_STATUS_OUT_OF_MEMORY;
-    if(!status&&((!preview&&yyjson_obj_get(root,"adopted_revision_action"))||
+    if(!status&&(((preview||preflight)&&!yyjson_arr_size(yyjson_obj_get(root,"actions")))||
+                  (!preview&&yyjson_obj_get(root,"adopted_revision_action"))||
                   !op_check_spec(r,root,normalized)))status=UI_STATUS_VALIDATION_FAILED;
     char *json=!status?yyjson_mut_write(normalized,0,&length):NULL;
     yyjson_mut_doc_free(normalized);

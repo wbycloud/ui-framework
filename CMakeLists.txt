@@ -2083,11 +2083,13 @@ if(TARGET ui_general_assistant_test AND TARGET br1_isolated_package AND TARGET p
             preflight preflight-review preflight-meter preflight-p4 preflight-stale preflight-close
             parameters-literal parameters-bound parameters-missing
             unified-chat unified-context unified-attachments unified-visual unified-stop unified-stale unified-meter
-            unified-shell unified-table unified-table-copy
+            unified-shell unified-table unified-table-copy unified-table-native unified-image-read-tools
             unified-format-repeat unified-format-schema unified-format-stale unified-format-preflight unified-format-usage unified-format-quota
             repair repair-bad-schema repair-stale repair-stale-action)
         if(_case MATCHES "^eda-")
             set(_operation_package "${CMAKE_CURRENT_BINARY_DIR}/p4-minimal_eda.uapp")
+        elseif(_case STREQUAL "unified-image-read-tools")
+            set(_operation_package "${CMAKE_CURRENT_BINARY_DIR}/br1-isolated.uapp")
         elseif(_case MATCHES "^(preflight|repair|parameters|unified-(context|attachments|visual|stop|stale|meter|format-))")
             set(_operation_package "${CMAKE_CURRENT_BINARY_DIR}/ai_edit_fixture.uapp")
         else()

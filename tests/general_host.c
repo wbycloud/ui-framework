@@ -202,6 +202,28 @@ static int host_unified_chat(host_window_t *s)
         CHECK(yyjson_arr_size(input)==1&&yyjson_arr_size(yyjson_obj_get(root,"tools"))==0&&
             yyjson_equals_str(yyjson_obj_get(yyjson_arr_get(input,0),"content"),question));
         yyjson_doc_free(req);
+        DWORD start=GetTickCount();
+        while(!host_daily_visible(s,"ai-native-scope","引用上一轮文字问答")&&GetTickCount()-start<5000)pump(s);
+        CHECK(host_daily_visible(s,"ai-turn-toggle","移除引用"));
+        const char *follow="换个更短的说法。",*responses[]={"先画耳廓。"};
+        CHECK(visual_fixture_responses(s,responses,1,0)&&visual_fixture_send(s,follow));
+        CHECK(model_wait(s,"\"outcome\":\"completed\"")&&host_daily_idle(s));
+        req=host_daily_json(s->ai->model_config->fixture_body);root=yyjson_doc_get_root(req);input=yyjson_obj_get(root,"input");
+        CHECK(yyjson_arr_size(input)==3&&yyjson_arr_size(yyjson_obj_get(root,"tools"))==0&&
+            yyjson_equals_str(yyjson_obj_get(yyjson_arr_get(input,0),"content"),question)&&
+            yyjson_equals_str(yyjson_obj_get(yyjson_arr_get(input,1),"role"),"assistant")&&
+            yyjson_equals_str(yyjson_obj_get(yyjson_arr_get(input,1),"content"),answer)&&
+            yyjson_equals_str(yyjson_obj_get(yyjson_arr_get(input,2),"content"),follow));
+        yyjson_doc_free(req);
+        char first_chat[33];strcpy_s(first_chat,33,s->ai_chat_id);
+        click(s,"ai-chat-menu");click(s,"ai-chat-new");pump(s);
+        CHECK(!s->ai_chat_id[0]&&!s->ai_run[0]&&host_daily_hidden(s,"ai-turn-toggle"));
+        CHECK(visual_fixture_responses(s,responses,1,0)&&visual_fixture_send(s,"新话题")&&
+            model_wait(s,"\"outcome\":\"completed\"")&&host_daily_idle(s));
+        req=host_daily_json(s->ai->model_config->fixture_body);input=yyjson_obj_get(yyjson_doc_get_root(req),"input");
+        CHECK(strcmp(first_chat,s->ai_chat_id)&&yyjson_arr_size(input)==1&&
+            yyjson_equals_str(yyjson_obj_get(yyjson_arr_get(input,0),"content"),"新话题"));
+        yyjson_doc_free(req);
     }
     CHECK(close_host(s));printf("Unified chat checks=%u failures=%u\n",checks,failures);return failures?1:0;
 }
@@ -241,6 +263,7 @@ int wmain(int argc,wchar_t **argv)
     if(argc==6&&!wcsncmp(argv[5],L"operation-preflight",19))return host_operation_preflight_run(&s,argv[1],argv[5]);
     if(argc==6&&!wcsncmp(argv[5],L"operation-parameters-",21))return host_operation_parameter_run(&s,argv[1],argv[5]);
     if(argc==6&&!wcscmp(argv[5],L"operation-unified-chat"))return host_unified_chat(&s);
+    if(argc==6&&!wcscmp(argv[5],L"operation-unified-image-read-tools"))return host_unified_image_read_tools(&s,argv[1]);
     if(argc==6&&!wcscmp(argv[5],L"operation-unified-attachments"))return host_attachment_input(&s,folder);
     if(argc==6&&!wcscmp(argv[5],L"operation-unified-context"))return host_unified_context(&s,argv[1]);
     if(argc==6&&!wcscmp(argv[5],L"operation-unified-visual"))return host_unified_visual(&s,argv[1],VISUAL_EDIT);
@@ -249,6 +272,7 @@ int wmain(int argc,wchar_t **argv)
     if(argc==6&&!wcscmp(argv[5],L"operation-unified-meter"))return host_unified_visual(&s,argv[1],VISUAL_METER);
     if(argc==6&&!wcscmp(argv[5],L"operation-unified-shell"))return host_unified_shell(&s);
     if(argc==6&&!wcscmp(argv[5],L"operation-unified-table"))return host_unified_table(&s,argv[1],0);
+    if(argc==6&&!wcscmp(argv[5],L"operation-unified-table-native"))return host_unified_table(&s,argv[1],2);
     if(argc==6&&!wcscmp(argv[5],L"operation-unified-table-copy"))return host_unified_table(&s,argv[1],1);
     static const wchar_t format_prefix[]=L"operation-unified-format-";
     if(argc==6&&!wcsncmp(argv[5],format_prefix,_countof(format_prefix)-1))

@@ -149,14 +149,14 @@ static int as_worker(ui_ai_service_t *s,ai_run_t *r)
     return 0;
 }
 
-static int as_frame_complete(ui_ai_service_t *s,ai_run_t *r)
+static int as_frame_complete(ui_ai_service_t *s,ai_run_t *r,const char *text)
 {
     am_run_t *m=r->model;as_run_t *a=m->assistant;
-    if(!ai_text(r->reply,65536,0)){as_stop(s,r,"assistant_response_empty");return 1;}
+    if(!ai_text(text,65536,0)){as_stop(s,r,"assistant_response_empty");return 1;}
     char suffix[96];snprintf(suffix,sizeof(suffix),"assistant:%u:frame",m->ordinal);
-    if(!am_record(s,r,suffix,"assistant_frame",r->reply))return 0;
+    if(!am_record(s,r,suffix,"assistant_frame",text))return 0;
     EnterCriticalSection(&s->lock);
-    strcpy_s(a->response,sizeof(a->response),r->reply);
+    strcpy_s(a->response,sizeof(a->response),text);
     a->stage=a->frame==1?AS_NODE_RESPONSE:a->frame==2?AS_FINAL_RESPONSE:a->frame==3?AS_NODE_RESULT_RESPONSE:AS_RESPONSE;
     m->phase=AM_WAIT;m->validated=0;
     LeaveCriticalSection(&s->lock);
@@ -681,7 +681,7 @@ ui_status_t ui_ai_assistant_get(ui_ai_service_t *s,const char *id,char **out)
     yyjson_mut_obj_add_strcpy(d,o,"plan_binding_hash",r->graph?r->graph->binding:"");
     if(a->operation)ao_snapshot(s,r,d,o);
     yyjson_mut_val *nodes=yyjson_mut_arr(d);
-    if(r->graph&&(!a->operation||(a->operation->png&&a->operation->verified)))for(unsigned i=0;i<r->graph->count;++i){
+    if(r->graph&&(!a->operation||(a->operation->phase==AO_DONE&&a->operation->verified)))for(unsigned i=0;i<r->graph->count;++i){
         ag_node_t *n=&r->graph->nodes[i];yyjson_mut_val *v=yyjson_mut_obj(d);
         yyjson_mut_obj_add_strcpy(d,v,"node",n->id);yyjson_mut_obj_add_strcpy(d,v,"operation",n->operation);
         yyjson_mut_obj_add_strcpy(d,v,"profile",n->profile);yyjson_mut_obj_add_strcpy(d,v,"capability",n->capability);

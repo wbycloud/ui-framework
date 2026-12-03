@@ -150,9 +150,19 @@ static void ai_assistant_json(host_window_t *s,json_buffer_t *json)
     json_format(json,",\"general\":%s,\"manual\":%s,\"unified\":%s",s->ai_general?"true":"false",
         s->assistant_manual?"true":"false",s->ai_unified?"true":"false");
     if(s->ai_unified){
-        assistant_context_choice_t context={0};char caption[640];
+        assistant_context_choice_t context={0};char caption[640],proof[65]="";json_buffer_t options={0};
+        json_format(json,",\"textOnly\":%s",s->ai_text_only?"true":"false");
         if(ai_assistant_can_revise(s))strcpy_s(caption,sizeof(caption),assistant_revision_caption);
-        else (void)ai_composer_scope(s,&context,caption);
+        else (void)ai_composer_choices(s,&context,caption,&options);
+        (void)ai_context_proof(&context,proof);
+        json_append(json,",\"objectProof\":");json_string(json,proof);
+        json_format(json,",\"ambiguous\":%s,\"objectChoices\":[",context.ambiguous?"true":"false");
+        if(options.text&&!options.failed)json_append(json,options.text);free(options.text);json_append(json,"]");
+        char history[64]="[]";int pair=!caption[0]&&ai_chat_pair(s,history);
+        if(strcmp(history,"[]"))strcpy_s(caption,sizeof(caption),"引用上一轮文字问答");
+        json_append(json,",\"chatHistoryProof\":");json_string(json,history);
+        json_append(json,",\"previousTurn\":");json_string(json,pair?s->ai_chat_last:"");
+        json_append(json,",\"chatMessages\":");json_append(json,s->ai_chat_messages?s->ai_chat_messages:"{\"items\":[]}");
         json_append(json,",\"composerScope\":");json_string(json,caption);
         json_append(json,",\"composerWorkCandidate\":");json_string(json,context.adopted_source);
         json_append(json,",\"composerWork\":");json_string(json,context.include_adopted?context.adopted_source:"");
@@ -247,6 +257,7 @@ static ui_status_t ai_assistant_propose(host_window_t *s,host_action_t *action,c
     size_t count=technical?yyjson_arr_size(selected):0;ui_status_t status=UI_STATUS_VALIDATION_FAILED;
     ui_cap_target_t reads[16];ui_cap_target_v2_t fixed[16];
     char *history=NULL,*projection=NULL,*permissions=NULL;
+    yyjson_doc *registered_read=NULL;assistant_context_choice_t read_choice;
     yyjson_mut_doc *pd=yyjson_mut_doc_new(NULL);yyjson_mut_val *allowed=pd?yyjson_mut_arr(pd):NULL;
     if(!yyjson_is_obj(o)||(technical&&!yyjson_is_arr(selected))||count>16||!allowed)goto done;
     yyjson_mut_doc_set_root(pd,allowed);
@@ -279,6 +290,10 @@ static ui_status_t ai_assistant_propose(host_window_t *s,host_action_t *action,c
         yyjson_mut_arr_add_val(allowed,permission);
     }
     if(choice){
+        if(choice->registered_read){
+            registered_read=ai_registered_read_scope(s,choice);if(!registered_read)goto done;
+            read_choice=*choice;read_choice.operation[0]=0;read_choice.preset=yyjson_doc_get_root(registered_read);choice=&read_choice;
+        }
         status=ai_context_scope(s,choice,pd,allowed,reads,fixed,&projection);
         if(status)goto done;
         if(choice->operation[0]&&!s->ai_submission.native){
@@ -319,7 +334,7 @@ static ui_status_t ai_assistant_propose(host_window_t *s,host_action_t *action,c
     if(!technical&&run[0])strcpy_s(s->ai_submission.run,65,run);
     if(!status){strcpy_s(s->ai_run,65,run);free(s->ai_stored_run);s->ai_stored_run=NULL;if(count&&s->assistant_manual){strcpy_s(s->ai_handoff_run,65,run);(void)ui_ai_assistant_control(s->ai,run,UI_AI_ASSISTANT_TAKEOVER);}}
 done:
-    free(history);free(projection);free(permissions);yyjson_mut_doc_free(pd);yyjson_doc_free(d);return status;
+    free(history);free(projection);free(permissions);yyjson_mut_doc_free(pd);yyjson_doc_free(registered_read);yyjson_doc_free(d);return status;
 }
 
 #include "ai_assistant_submission.inc"
@@ -328,7 +343,29 @@ static int ai_assistant_action(host_window_t *s,host_action_t *a)
 {
     if(!s->ai_general)return 0;
     ui_status_t status;
-    if(!strcmp(a->action,"ai-model-catalog")){
+    if(!strcmp(a->action,"ai-chat-pick")){
+        if(s->ai_unified&&a->id&&strlen(a->id)==64&&strspn(a->id,"0123456789abcdef")==64){
+            strcpy_s(s->ai_picked_scope,65,a->id);ai_projection_invalidate(s);++s->ai_projection_generation;schedule_refresh(s);
+        }
+        return 1;
+    }
+    if(!strcmp(a->action,"ai-chat-new")||!strcmp(a->action,"ai-chat-toggle-turn")||!strcmp(a->action,"ai-chat-toggle-object")){
+        if(!s->ai_unified||!assistant_visible(s))return 1;
+        if(!strcmp(a->action,"ai-chat-new")){
+            ui_ai_service_state_t st={0};st.size=sizeof(st);st.version=1;
+            if(ui_ai_service_get_state(s->ai,&st)||st.active_run_id[0]||
+               s->ai_submission.phase==AI_SUBMIT_SAVING||s->ai_submission.phase==AI_SUBMIT_CHECK)return 1;
+            s->ai_chat_id[0]=s->ai_chat_last[0]=s->ai_run[0]=s->ai_chat_excluded[0]=0;
+            s->ai_picked_scope[0]=0;s->ai_text_only=1;
+            free(s->ai_chat_messages);s->ai_chat_messages=NULL;
+            memset(&s->ai_submission,0,sizeof(s->ai_submission));ai_assistant_attachments_clear(s);
+        }else if(!strcmp(a->action,"ai-chat-toggle-object")){
+            if(ai_assistant_can_revise(s))return 1;
+            s->ai_text_only=!s->ai_text_only;s->ai_picked_scope[0]=0;
+        }else if(a->id&&s->ai_chat_last[0]&&!strcmp(a->id,s->ai_chat_last))
+            strcpy_s(s->ai_chat_excluded,65,s->ai_chat_excluded[0]?"":a->id);
+        ai_projection_invalidate(s);++s->ai_projection_generation;schedule_refresh(s);return 1;
+    }else if(!strcmp(a->action,"ai-model-catalog")){
         char *catalog=NULL;status=s->ai_development?ui_ai_assistant_catalog(s->ai,read_id(a->id),&catalog):UI_STATUS_PERMISSION_DENIED;
         if(!status){replace_text(&s->ai_general_catalog,catalog);}ui_ai_release(catalog);
     }else if(!strcmp(a->action,"ai-assistant-propose")){
@@ -513,6 +550,7 @@ static void ai_assistant_tick(host_window_t *s)
 
 static void ai_assistant_free(host_window_t *s)
 {
+    free(s->ai_chat_messages);s->ai_chat_messages=NULL;
     ai_assistant_draft_clear(s);
     yyjson_doc_free(s->ai_release);s->ai_release=NULL;
     ai_assistant_attachments_clear(s);free(s->ai_general_catalog);free(s->ai_database_path);free(s->ai_general_state);free(s->ai_general_active);s->ai_general_state=s->ai_general_active=NULL;
