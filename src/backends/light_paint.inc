@@ -21,6 +21,38 @@ static unsigned lw_mix_rgb(unsigned a, unsigned b, unsigned weight)
     return result;
 }
 
+/* Distance to a capped segment, in the mark's 16-unit view box. */
+static double lw_segment_distance(double x,double y,double ax,double ay,double bx,double by)
+{
+    double dx=bx-ax, dy=by-ay;
+    double t=((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy);
+    t=fmax(0.0,fmin(1.0,t));
+    dx=x-ax-t*dx; dy=y-ay-t*dy;
+    return sqrt(dx*dx+dy*dy);
+}
+
+static void lw_form_mark(HDC dc,uint32_t *pixels,int stride,RECT rect,RECT clip,int dash)
+{
+    RECT bounds,area;
+    double scale=min(rect.right-rect.left,rect.bottom-rect.top)/16.0;
+    if(scale<=0 || GetClipBox(dc,&bounds)==ERROR || !IntersectRect(&area,&rect,&clip) ||
+       !IntersectRect(&area,&area,&bounds))return;
+    POINT origin={0,0};GetViewportOrgEx(dc,&origin);GdiFlush();
+    for(int y=area.top;y<area.bottom;++y)for(int x=area.left;x<area.right;++x){
+        double u=8+(x+.5-(rect.left+rect.right)*.5)/scale;
+        double v=8+(y+.5-(rect.top+rect.bottom)*.5)/scale;
+        double distance=dash?lw_segment_distance(u,v,4,8,12,8):
+            fmin(lw_segment_distance(u,v,3.5,8,6.5,11),lw_segment_distance(u,v,6.5,11,12.5,4.5));
+        double coverage=(1-distance)*scale+.5;
+        if(coverage<=0)continue;
+        unsigned alpha=(unsigned)(255*fmin(1.0,coverage)+.5);
+        if(pixels){
+            uint32_t *dst=&pixels[(size_t)(y+origin.y)*stride+x+origin.x];
+            *dst=lw_mix_rgb(*dst,0xffffff,alpha);
+        }else SetPixelV(dc,x,y,lw_mix_rgb(GetPixel(dc,x,y),0xffffff,alpha));
+    }
+}
+
 static void lw_round_box(HDC dc, uint32_t *pixels, int stride, RECT rect, RECT clip,
                          int radius, int border, unsigned stroke, int filled, unsigned fill)
 {

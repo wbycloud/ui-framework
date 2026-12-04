@@ -1954,6 +1954,10 @@ static void lw_paint(lw_view_t *view, HDC dc, RECT client, uint32_t *pixels, int
             SelectObject(dc,old_pen); SelectObject(dc,old_brush); DeleteObject(pen); if(brush)DeleteObject(brush);
             }
         }
+        if (lw_has_class(node->classes,"check-box")) {
+            int dash=lw_has_class(node->classes,"form-dash");
+            if(dash||lw_has_class(node->classes,"form-tick"))lw_form_mark(dc,pixels,stride,rect,clip,dash);
+        }
         if (lw_input(node)) lw_text_paint(view,node,dc,rect);
         if (node->kind == 5 && node->image) ui_image_draw(view->host,node->image,dc,&rect,node->disabled);
         if (view->restricted && ld_paint_text(view,i,dc)) {}

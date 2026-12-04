@@ -2,8 +2,10 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "ui_framework/components.h"
+#include "ui_framework/theme.h"
 #ifdef UI_EXPERIENCE_WEBVIEW2
 #include "ui_framework/webview2.h"
 #include <objbase.h>
@@ -14,6 +16,95 @@ static void pump(DWORD ms)
 {ULONGLONG end=GetTickCount64()+ms;MSG m;do{while(PeekMessageW(&m,NULL,0,0,PM_REMOVE)){TranslateMessage(&m);DispatchMessageW(&m);}Sleep(1);}while(GetTickCount64()<end);}
 static ui_status_t present(ui_component_t *c,const char *id,ui_element_presentation_t *p)
 {ULONGLONG end=GetTickCount64()+10000;ui_status_t s;do{s=ui_component_get_presentation(c,id,p);if(s!=UI_STATUS_PENDING)return s;pump(1);}while(GetTickCount64()<end);return s;}
+static void field_click(HWND view,const ui_element_presentation_t *p,int dpi)
+{
+    LPARAM point=MAKELPARAM(MulDiv(p->clip.x+p->clip.width/2,dpi,96),MulDiv(p->clip.y+p->clip.height/2,dpi,96));
+    SendMessageW(view,WM_LBUTTONDOWN,MK_LBUTTON,point);
+    SendMessageW(view,WM_LBUTTONUP,0,point);
+}
+static void field_key(HWND view,WPARAM key)
+{
+    SendMessageW(view,WM_KEYDOWN,key,1);
+    SendMessageW(view,WM_KEYUP,key,1);
+}
+/* Inspect the actual Light frame from the public capture API, in device pixels. */
+static ui_pixel_buffer_t field_frame(ui_component_t *c,int dpi)
+{
+    ui_pixel_buffer_t b={0};b.size=sizeof(b);
+    CHECK(ui_component_capture_rgba(c,440,350,(uint32_t)dpi,&b)==UI_STATUS_OK);
+    b.capacity=b.stride*b.height;b.pixels=malloc(b.capacity);
+    CHECK(b.pixels!=NULL);
+    if(b.pixels)CHECK(ui_component_capture_rgba(c,440,350,(uint32_t)dpi,&b)==UI_STATUS_OK);
+    return b;
+}
+static int frame_color(const ui_pixel_buffer_t *b,int x,int y)
+{
+    if(!b->pixels||x<0||y<0||(unsigned)x>=b->width||(unsigned)y>=b->height)return -1;
+    const unsigned char *p=b->pixels+(size_t)y*b->stride+4*(size_t)x;
+    return (int)p[0]*65536+(int)p[1]*256+p[2];
+}
+static void check_mark(ui_component_t *c,int dpi,int mixed,int fill)
+{
+    ui_element_presentation_t box={0};box.size=sizeof(box);
+    CHECK(present(c,"check-box-backup",&box)==UI_STATUS_OK&&(box.clip.width==15||box.clip.width==13));
+    ui_pixel_buffer_t b=field_frame(c,dpi);
+    int rows=0,white=0,background=0,blended=0;
+    for(int y=MulDiv(box.rect.y+2,dpi,96);y<MulDiv(box.rect.y+box.rect.height-2,dpi,96);++y){
+        int lit=0;
+        for(int x=MulDiv(box.rect.x+2,dpi,96);x<MulDiv(box.rect.x+box.rect.width-2,dpi,96);++x){
+            int color=frame_color(&b,x,y);
+            lit+=color==0xffffff;background+=color==fill;
+            blended+=color>fill&&color<0xffffff;
+        }
+        rows+=lit>0;white+=lit;
+    }
+    CHECK(white>0&&background>0&&blended>0);
+    printf("box=%d dpi=%d mixed=%d fill=%06x core=%d blended=%d rows=%d\n",box.rect.width,dpi,mixed,fill,white,blended,rows);
+    CHECK(mixed?rows<=MulDiv(3,dpi,96):rows>=MulDiv(box.rect.height/3,dpi,96));
+    free(b.pixels);
+}
+static void field_controls(ui_host_t *host,int dpi)
+{
+    ui_field_desc_t field={0};ui_component_desc_t desc={0};ui_component_t *c=NULL;
+    ui_dialog_layout_t layout={0};ui_cell_t value={0};ui_element_presentation_t p={0};
+    field.size=sizeof(field);field.id="backup";field.title="备份 / Backup";field.kind=UI_VALUE_BOOLEAN;
+    desc.size=sizeof(desc);desc.id="controls";desc.title="Field controls";desc.kind=UI_COMPONENT_DIALOG;desc.fields=&field;desc.field_count=1;
+    CHECK(ui_host_set_dpi(host,(uint32_t)dpi)==UI_STATUS_OK);
+    CHECK(ui_component_register(host,&desc,&c)==UI_STATUS_OK);if(!c)return;
+    layout.size=sizeof(layout);layout.preferred_width=440;layout.preferred_height=350;
+    CHECK(ui_component_set_dialog_layout(c,&layout)==UI_STATUS_OK);
+    value.size=sizeof(value);value.kind=UI_VALUE_BOOLEAN;value.flags=UI_VALUE_MIXED;value.text="false";
+    CHECK(ui_component_set_field(c,"backup",&value)==UI_STATUS_OK);
+    CHECK(ui_component_show_dialog(c)==UI_STATUS_OK);pump(20);
+    HWND dialog=FindWindowW(L"UIFrameworkWebDialog3",L"Field controls");
+    HWND view=dialog?FindWindowExW(dialog,NULL,L"UIFrameworkLightWeb",NULL):NULL;
+    CHECK(view!=NULL);
+    p.size=sizeof(p);
+    if(view){
+        CHECK(ui_host_set_theme(host,UI_THEME_DARK)==UI_STATUS_OK);
+        for(int dark=1;dark>=0;--dark){
+            if(!dark)CHECK(ui_host_set_theme(host,UI_THEME_LIGHT)==UI_STATUS_OK);
+            for(int disabled=0;disabled<=1;++disabled)for(int mixed=0;mixed<=1;++mixed){
+                value.kind=UI_VALUE_BOOLEAN;value.flags=(disabled?UI_VALUE_DISABLED:0)|(mixed?UI_VALUE_MIXED:0);
+                value.text="true";CHECK(ui_component_set_field(c,"backup",&value)==UI_STATUS_OK);
+                check_mark(c,dpi,mixed,disabled?0xa5b4c5:dark?0x40618a:0x466c9a);
+            }
+        }
+        value.kind=UI_VALUE_BOOLEAN;value.flags=UI_VALUE_MIXED;value.text="false";
+        CHECK(ui_component_set_field(c,"backup",&value)==UI_STATUS_OK);
+        CHECK(present(c,"label-backup",&p)==UI_STATUS_OK&&p.clip.width>0);
+        check_mark(c,dpi,1,0x466c9a);
+        field_click(view,&p,dpi);
+        check_mark(c,dpi,0,0x466c9a);
+        CHECK(ui_component_get_field(c,"backup",&value)==UI_STATUS_OK&&!strcmp(value.text,"true")&&!(value.flags&UI_VALUE_MIXED));
+        field_key(view,VK_SPACE);
+        CHECK(ui_component_get_field(c,"backup",&value)==UI_STATUS_OK&&!strcmp(value.text,"false"));
+        value.kind=UI_VALUE_BOOLEAN;value.flags=UI_VALUE_DISABLED;value.text="false";CHECK(ui_component_set_field(c,"backup",&value)==UI_STATUS_OK);
+        CHECK(present(c,"label-backup",&p)==UI_STATUS_OK);field_click(view,&p,dpi);
+        CHECK(ui_component_get_field(c,"backup",&value)==UI_STATUS_OK&&!strcmp(value.text,"false"));
+    }
+    CHECK(ui_component_close_dialog(c)==UI_STATUS_OK);CHECK(ui_component_unregister(c)==UI_STATUS_OK);
+}
 int main(int argc,char **argv)
 {
     ui_host_config_t hc={0};ui_host_t *host;ui_web_backend_t *backend=NULL;HWND root;int runtime=argc>1&&!strcmp(argv[1],"--webview2");char text[4096];size_t used=0;
@@ -43,6 +134,7 @@ int main(int argc,char **argv)
         layout.size=sizeof(layout);layout.preferred_width=300;layout.preferred_height=150;layout.min_width=240;layout.min_height=120;layout.max_width=400;layout.max_height=200;CHECK(ui_component_set_dialog_layout(c,&layout)==UI_STATUS_OK);CHECK(ui_component_show_dialog(c)==UI_STATUS_OK);area.size=sizeof(area);CHECK(ui_component_get_presentation(c,"controls",&area)==UI_STATUS_OK&&area.visible);initial_width=area.rect.width;
         layout.preferred_width=360;layout.preferred_height=160;CHECK(ui_component_set_dialog_layout(c,&layout)==UI_STATUS_OK);CHECK(ui_component_get_presentation(c,"controls",&area)==UI_STATUS_OK&&area.rect.width==initial_width+60);CHECK(ui_component_close_dialog(c)==UI_STATUS_OK);ui_host_destroy(owner);
     }
+    if(!runtime){field_controls(host,96);field_controls(host,144);}
     ui_host_destroy(host);
 #ifdef UI_EXPERIENCE_WEBVIEW2
     if(backend){pump(100);ui_webview2_backend_destroy(backend);CoUninitialize();}
