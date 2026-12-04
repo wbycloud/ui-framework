@@ -11,6 +11,18 @@ extern "C" {
 
 typedef struct ui_native_shell ui_native_shell_t;
 
+#ifdef _WIN32
+/* Desktop HWND owned by the caller, on its creating thread. Pass the top-level
+ * window, including when a workspace is mounted inside it. Fullscreen covers
+ * its current monitor, retains the attached menu for restoration, and restores
+ * normal/maximized placement on exit. Topmost is independent. Repeated sets
+ * are idempotent. Exit fullscreen or destroy the HWND before unloading the DLL.
+ * The getters return both current flags (0 or 1). */
+UI_API ui_status_t ui_native_window_get_state(void *window, int *fullscreen, int *topmost);
+UI_API ui_status_t ui_native_window_set_fullscreen(void *window, int enabled);
+UI_API ui_status_t ui_native_window_set_topmost(void *window, int enabled);
+#endif
+
 #define UI_NATIVE_SHELL_MANAGED_ACTIVATION 1u
 
 /*

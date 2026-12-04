@@ -100,6 +100,7 @@ target_include_directories(ui_framework
 if(WIN32)
     target_sources(ui_framework PRIVATE
         src/platform/win32_surface.c
+        src/platform/win32_window.c
         src/platform/win32_shell.c)
     target_link_libraries(ui_framework PUBLIC user32 gdi32 opengl32 comctl32 runtimeobject
         imm32 usp10 msimg32 ole32 windowscodecs uuid)
@@ -124,7 +125,7 @@ if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8)
     endif()
     add_library(ui_framework_shared SHARED src/ui.c src/language.c src/theme.c src/assistant.c src/package.c
         src/images.c src/components.c src/menus.c
-        src/workspace.c src/platform/win32_surface.c src/platform/win32_shell.c)
+        src/workspace.c src/platform/win32_surface.c src/platform/win32_window.c src/platform/win32_shell.c)
     set_target_properties(ui_framework_shared PROPERTIES
         OUTPUT_NAME ui_framework ARCHIVE_OUTPUT_NAME ui_framework_runtime)
     target_include_directories(ui_framework_shared PUBLIC include PRIVATE src ${CMAKE_CURRENT_BINARY_DIR}/generated)
@@ -1068,6 +1069,11 @@ if(UI_BUILD_TESTS AND WIN32)
 endif()
 
 if(UI_BUILD_TESTS AND TARGET ui_framework_shared)
+    add_executable(ui_window_state_test tests/window_state.c)
+    target_link_libraries(ui_window_state_test PRIVATE ui_framework_shared)
+    add_test(NAME ui_window_state COMMAND ui_window_state_test)
+    set_tests_properties(ui_window_state PROPERTIES TIMEOUT 20 RUN_SERIAL TRUE)
+
     foreach(_input_header IN ITEMS c cpp)
         add_executable(ui_public_inputs_${_input_header}_test tests/public_headers.${_input_header})
         target_compile_definitions(ui_public_inputs_${_input_header}_test PRIVATE UI_PUBLIC_WORKSPACE)
