@@ -21,6 +21,13 @@ typedef struct ui_native_shell ui_native_shell_t;
 UI_API ui_status_t ui_native_window_get_state(void *window, int *fullscreen, int *topmost);
 UI_API ui_status_t ui_native_window_set_fullscreen(void *window, int enabled);
 UI_API ui_status_t ui_native_window_set_topmost(void *window, int enabled);
+/* Opt in on the window's creating thread, after attaching an ordinary Unicode
+ * text menu bar. Font size and horizontal inset are in 96-DPI logical pixels.
+ * Use dpi=0 to restore system drawing. Disable before replacing, relabeling
+ * or destroying top-level items or unloading the DLL. Submenus are untouched.
+ * Existing owner-drawn items, bitmaps and application item data are unsupported. */
+UI_API ui_status_t ui_native_window_set_menu_layout(void *window, uint32_t dpi,
+                                                     int font_px, int inset_px);
 #endif
 
 #define UI_NATIVE_SHELL_MANAGED_ACTIVATION 1u

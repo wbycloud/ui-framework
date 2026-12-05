@@ -1,0 +1,155 @@
+#include <oleacc.h>
+#include <wchar.h>
+
+typedef struct bar_item {
+    MSAAMENUINFO accessible;
+    wchar_t *label;
+    UINT width,height;
+    HBITMAP size_bitmap;
+} bar_item;
+typedef struct bar_layout {
+    HMENU menu;
+    HFONT font;
+    int count;
+    bar_item *items;
+} bar_layout;
+
+static bar_item *bar_find(bar_layout *bar,ULONG_PTR data)
+{
+    for(int i=0;i<bar->count;++i)
+        if(data==(ULONG_PTR)&bar->items[i])return &bar->items[i];
+    return NULL;
+}
+
+static void bar_free(bar_layout *bar)
+{
+    for(int i=0;i<bar->count;++i){
+        if(bar->items[i].size_bitmap)DeleteObject(bar->items[i].size_bitmap);
+        free(bar->items[i].label);free(bar->items[i].accessible.pszWText);
+    }
+    if(bar->font)DeleteObject(bar->font);
+    free(bar->items);free(bar);
+}
+
+/* Restore by identity, including when only a prefix was installed. */
+static int bar_restore(bar_layout *bar)
+{
+    int count=GetMenuItemCount(bar->menu);
+    for(int i=0;i<count;++i){
+        MENUITEMINFOW mi={sizeof(mi)};
+        mi.fMask=MIIM_FTYPE|MIIM_DATA;
+        if(!GetMenuItemInfoW(bar->menu,(UINT)i,TRUE,&mi))return 0;
+        if(!bar_find(bar,mi.dwItemData))continue;
+        mi.fMask|=MIIM_BITMAP;mi.hbmpItem=NULL;mi.fType &= ~MFT_OWNERDRAW;mi.dwItemData=0;
+        if(!SetMenuItemInfoW(bar->menu,(UINT)i,TRUE,&mi))return 0;
+    }
+    return 1;
+}
+
+static LRESULT CALLBACK bar_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR data)
+{
+    bar_layout *bar=(bar_layout *)data;
+    if(msg==WM_NCDESTROY){
+        bar_restore(bar);RemoveWindowSubclass(w,bar_proc,id);bar_free(bar);
+    }else if(msg==WM_MEASUREITEM && lp){
+        MEASUREITEMSTRUCT *m=(MEASUREITEMSTRUCT *)lp;
+        bar_item *item=m->CtlType==ODT_MENU?bar_find(bar,m->itemData):NULL;
+        if(item){m->itemWidth=item->width;m->itemHeight=item->height;return TRUE;}
+    }else if(msg==WM_DRAWITEM && lp){
+        DRAWITEMSTRUCT *d=(DRAWITEMSTRUCT *)lp;
+        bar_item *item=d->CtlType==ODT_MENU?bar_find(bar,d->itemData):NULL;
+        if(item){
+            int active=d->itemState&(ODS_SELECTED|ODS_HOTLIGHT);
+            int bg=active?COLOR_HIGHLIGHT:COLOR_MENUBAR;
+            int fg=d->itemState&(ODS_DISABLED|ODS_GRAYED)?COLOR_GRAYTEXT:active?COLOR_HIGHLIGHTTEXT:COLOR_MENUTEXT;
+            int save=SaveDC(d->hDC);if(!save)return FALSE;
+            FillRect(d->hDC,&d->rcItem,GetSysColorBrush(bg));
+            SelectObject(d->hDC,bar->font);SetTextColor(d->hDC,GetSysColor(fg));
+            SetBkMode(d->hDC,TRANSPARENT);
+            RECT r=d->rcItem;
+            DrawTextW(d->hDC,item->label,-1,&r,DT_CENTER|DT_VCENTER|DT_SINGLELINE|
+                      ((d->itemState&ODS_NOACCEL)?DT_HIDEPREFIX:0));
+            RestoreDC(d->hDC,save);return TRUE;
+        }
+    }
+    return DefSubclassProc(w,msg,wp,lp);
+}
+
+static ui_status_t bar_prepare_item(bar_layout *bar,int index,HDC dc,int pad,int height_pad)
+{
+    MENUITEMINFOW mi={sizeof(mi)};
+    mi.fMask=MIIM_FTYPE|MIIM_DATA|MIIM_BITMAP|MIIM_STRING;
+    if(!GetMenuItemInfoW(bar->menu,(UINT)index,TRUE,&mi))return UI_STATUS_PLATFORM_ERROR;
+    if(!mi.cch||mi.dwItemData||mi.hbmpItem||(mi.fType&(MFT_OWNERDRAW|MFT_SEPARATOR|MFT_BITMAP)))
+        return UI_STATUS_UNSUPPORTED;
+    bar_item *item=&bar->items[index];
+    size_t chars=(size_t)mi.cch+1;
+    item->label=calloc(chars,sizeof(wchar_t));
+    wchar_t *name=calloc(chars,sizeof(wchar_t));item->accessible.pszWText=name;
+    if(!item->label||!name)return UI_STATUS_OUT_OF_MEMORY;
+    if(!GetMenuStringW(bar->menu,(UINT)index,item->label,(int)chars,MF_BYPOSITION))
+        return UI_STATUS_PLATFORM_ERROR;
+    for(const wchar_t *p=item->label;*p;++p){
+        if(*p==L'&'){if(p[1]!=L'&')continue;++p;}
+        *name++=*p;
+    }
+    item->accessible.dwMSAASignature=MSAA_MENU_SIG;
+    item->accessible.cchWText=(DWORD)(name-item->accessible.pszWText);
+    RECT r={0};
+    if(!DrawTextW(dc,item->label,-1,&r,DT_SINGLELINE|DT_CALCRECT))return UI_STATUS_PLATFORM_ERROR;
+    item->width=(UINT)max(1,r.right+pad);item->height=(UINT)(r.bottom+height_pad);
+    /* With a top-level HMENU, USER32 takes row height from the bitmap and
+     * adds two system character widths around each item's measured width. */
+    int margin=2*(int)LOWORD(GetDialogBaseUnits());
+    item->size_bitmap=CreateBitmap(max(1,(int)item->width-margin),(int)item->height,1,1,NULL);
+    return item->size_bitmap?UI_STATUS_OK:UI_STATUS_PLATFORM_ERROR;
+}
+
+ui_status_t ui_native_window_set_menu_layout(void *window,uint32_t dpi,int font_px,int inset_px)
+{
+    HWND w=(HWND)window;DWORD_PTR data=0;
+    if(!valid_window(w)||(dpi&&(dpi>768||font_px<1||font_px>128||inset_px<0||inset_px>128)))
+        return UI_STATUS_INVALID_ARGUMENT;
+    if(GetWindowSubclass(w,bar_proc,1,&data)){
+        bar_layout *old=(bar_layout *)data;
+        if(!bar_restore(old))return UI_STATUS_PLATFORM_ERROR;
+        RemoveWindowSubclass(w,bar_proc,1);bar_free(old);DrawMenuBar(w);
+    }
+    if(!dpi)return UI_STATUS_OK;
+    HMENU menu=GetMenu(w);int count=GetMenuItemCount(menu);
+    if(count<1)return UI_STATUS_NOT_FOUND;
+    bar_layout *bar=calloc(1,sizeof(*bar));if(!bar)return UI_STATUS_OUT_OF_MEMORY;
+    bar->menu=menu;bar->items=calloc((size_t)count,sizeof(*bar->items));
+    if(!bar->items){bar_free(bar);return UI_STATUS_OUT_OF_MEMORY;}
+    bar->count=count;
+    NONCLIENTMETRICSW metrics={sizeof(metrics)};
+    if(!SystemParametersInfoW(SPI_GETNONCLIENTMETRICS,sizeof(metrics),&metrics,0)){
+        bar_free(bar);return UI_STATUS_PLATFORM_ERROR;
+    }
+    metrics.lfMenuFont.lfHeight=-max(1,MulDiv(font_px,(int)dpi,96));
+    bar->font=CreateFontIndirectW(&metrics.lfMenuFont);
+    HDC dc=GetDC(w);
+    ui_status_t status=UI_STATUS_PLATFORM_ERROR;
+    if(dc && bar->font){
+        HGDIOBJ old=SelectObject(dc,bar->font);
+        if(old){
+            for(int i=0;i<count;++i){
+                status=bar_prepare_item(bar,i,dc,2*MulDiv(inset_px,(int)dpi,96),MulDiv(4,(int)dpi,96));
+                if(status!=UI_STATUS_OK)break;
+            }
+            SelectObject(dc,old);
+        }
+    }
+    if(dc)ReleaseDC(w,dc);
+    if(status!=UI_STATUS_OK){bar_free(bar);return status;}
+    if(!SetWindowSubclass(w,bar_proc,1,(DWORD_PTR)bar)){bar_free(bar);return UI_STATUS_PLATFORM_ERROR;}
+    for(int i=0;i<count;++i){
+        MENUITEMINFOW mi={sizeof(mi)};mi.fMask=MIIM_FTYPE;
+        if(GetMenuItemInfoW(menu,(UINT)i,TRUE,&mi)){
+            mi.fMask|=MIIM_DATA|MIIM_BITMAP;mi.hbmpItem=bar->items[i].size_bitmap;mi.fType|=MFT_OWNERDRAW;mi.dwItemData=(ULONG_PTR)&bar->items[i];
+            if(SetMenuItemInfoW(menu,(UINT)i,TRUE,&mi))continue;
+        }
+        (void)ui_native_window_set_menu_layout(w,0,0,0);return UI_STATUS_PLATFORM_ERROR;
+    }
+    return DrawMenuBar(w)?UI_STATUS_OK:UI_STATUS_PLATFORM_ERROR;
+}

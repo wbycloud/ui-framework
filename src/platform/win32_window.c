@@ -102,3 +102,5 @@ ui_status_t ui_native_window_set_fullscreen(void *window,int enabled)
     RemoveWindowSubclass(w,fullscreen_proc,1);free(s);
     return enabled?UI_STATUS_PLATFORM_ERROR:UI_STATUS_OK;
 }
+
+#include "win32_menu_layout.inc"
