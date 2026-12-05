@@ -28,6 +28,10 @@ UI_API ui_status_t ui_native_window_set_topmost(void *window, int enabled);
  * Existing owner-drawn items, bitmaps and application item data are unsupported. */
 UI_API ui_status_t ui_native_window_set_menu_layout(void *window, uint32_t dpi,
                                                      int font_px, int inset_px);
+/* With menu layout enabled, set the normal top-level bar to 0xRRGGBB or
+ * restore its original background with -1. Highlights and high contrast use
+ * system colors. Disabling the layout also clears the override. */
+UI_API ui_status_t ui_native_window_set_menu_background(void *window, int32_t rgb);
 #endif
 
 #define UI_NATIVE_SHELL_MANAGED_ACTIVATION 1u

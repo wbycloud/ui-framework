@@ -98,6 +98,25 @@ static int title_ink(HWND w,RECT item)
     return bottom-top+1;
 }
 
+/* Sample blank pixels inside a title and beyond the last title on the same row. */
+static COLORREF bar_pixel(HWND w,int tail)
+{
+    RECT r={0},frame={0};
+    CHECK(GetMenuItemRect(w,GetMenu(w),0,&r) && GetWindowRect(w,&frame));
+    HDC dc=GetWindowDC(w);
+    COLORREF c=GetPixel(dc,tail?frame.right-frame.left-32:r.left-frame.left+1,
+                        (r.top+r.bottom)/2-frame.top);
+    ReleaseDC(w,dc);CHECK(c!=CLR_INVALID);return c;
+}
+
+static void leave_menu(HWND w)
+{
+    POINT p={30,60};ClientToScreen(w,&p);CHECK(SetCursorPos(p.x,p.y));
+    MSG m;
+    while(PeekMessageW(&m,NULL,0,0,PM_REMOVE)){TranslateMessage(&m);DispatchMessageW(&m);}
+    RedrawWindow(w,NULL,NULL,RDW_INVALIDATE|RDW_FRAME|RDW_UPDATENOW);
+}
+
 int main(void)
 {
     CoInitialize(NULL);
@@ -109,20 +128,46 @@ int main(void)
     HWND w=CreateWindowW(wc.lpszClassName,L"Menu DPI test",WS_OVERLAPPEDWINDOW,
         80,80,640,410,NULL,bar,wc.hInstance,NULL);
     CHECK(w!=NULL);if(!w)return 1;
+    HMENU other_menu=CreateMenu();AppendMenuW(other_menu,MF_STRING,25,L"Other");
+    HWND other=CreateWindowW(wc.lpszClassName,L"Control",WS_OVERLAPPEDWINDOW|WS_VISIBLE,
+        80,510,460,130,NULL,other_menu,wc.hInstance,NULL);
+    CHECK(other!=NULL);UpdateWindow(other);
+    COLORREF control=bar_pixel(other,1);
     ShowWindow(w,SW_SHOW);SetForegroundWindow(w);UpdateWindow(w);
     RECT native;CHECK(GetMenuItemRect(w,bar,0,&native));
+    HIGHCONTRASTW hc={sizeof(hc)};
+    CHECK(SystemParametersInfoW(SPI_GETHIGHCONTRAST,sizeof(hc),&hc,0));
+    int contrast=(hc.dwFlags&HCF_HIGHCONTRASTON)!=0;
     int widths[3],heights[3],ink[3];
     for(int i=0;i<3;++i){
         int dpi=i==1?144:96;
+        leave_menu(w);
         CHECK(ui_native_window_set_menu_layout(w,(uint32_t)dpi,13,6)==UI_STATUS_OK);
         RECT r;CHECK(GetMenuItemRect(w,bar,0,&r));widths[i]=r.right-r.left;heights[i]=r.bottom-r.top;
         RedrawWindow(w,NULL,NULL,RDW_INVALIDATE|RDW_FRAME|RDW_UPDATENOW);
         ink[i]=title_ink(w,r);
+        COLORREF initial=bar_pixel(w,1),item=bar_pixel(w,0);
+        CHECK(ui_native_window_set_menu_background(w,0xffffff)==UI_STATUS_OK);
+        COLORREF white_tail=bar_pixel(w,1),white_item=bar_pixel(w,0);
+        CHECK(white_tail==(contrast?initial:RGB(255,255,255)) &&
+              white_item==(contrast?item:RGB(255,255,255)));
+        CHECK(ui_native_window_set_menu_background(w,0x203448)==UI_STATUS_OK);
+        SendMessageW(w,WM_THEMECHANGED,0,0);
+        COLORREF dark_tail=bar_pixel(w,1),dark_item=bar_pixel(w,0);
+        CHECK(dark_tail==(contrast?initial:RGB(32,52,72)) &&
+              dark_item==(contrast?item:RGB(32,52,72)));
+        CHECK(bar_pixel(other,1)==control);
         check_names(w,bar);
         CHECK(ui_native_window_set_fullscreen(w,1)==UI_STATUS_OK);
         CHECK(ui_native_window_set_fullscreen(w,0)==UI_STATUS_OK);
         RECT restored;CHECK(GetMenuItemRect(w,bar,0,&restored) && EqualRect(&restored,&r));
         open_close(w,0);open_close(w,1);
+        leave_menu(w);
+        CHECK(ui_native_window_set_menu_background(w,-1)==UI_STATUS_OK);
+        COLORREF reset_tail=bar_pixel(w,1),reset_item=bar_pixel(w,0);
+        printf("pixels COLORREF item/tail: before %06lx/%06lx white %06lx/%06lx dark %06lx/%06lx reset %06lx/%06lx\n",
+               item,initial,white_item,white_tail,dark_item,dark_tail,reset_item,reset_tail);
+        CHECK(reset_tail==initial && reset_item==item);
         printf("logical=%d monitor=%u item=%dx%d failures=%d\n",dpi,GetDpiForWindow(w),widths[i],heights[i],failures);
     }
     CHECK(ink[1]>ink[0] && ink[2]==ink[0]);
@@ -130,5 +175,5 @@ int main(void)
     CHECK(widths[2]==widths[0] && heights[2]==heights[0]);
     CHECK(ui_native_window_set_menu_layout(w,0,0,0)==UI_STATUS_OK);
     RECT original={0};GetMenuItemRect(w,bar,0,&original);printf("native=(%ld,%ld,%ld,%ld) restored=(%ld,%ld,%ld,%ld)\n",native.left,native.top,native.right,native.bottom,original.left,original.top,original.right,original.bottom);CHECK(GetMenuItemRect(w,bar,0,&original) && EqualRect(&original,&native));
-    check_names(w,bar);DestroyWindow(w);CoUninitialize();return failures!=0;
+    check_names(w,bar);DestroyWindow(w);DestroyWindow(other);CoUninitialize();return failures!=0;
 }

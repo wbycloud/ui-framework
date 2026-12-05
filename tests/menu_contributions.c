@@ -78,11 +78,21 @@ int main(void)
     CHECK(ui_host_set_command_shortcuts(h,swaps,2)==UI_STATUS_NOT_FOUND);
     CHECK(!ui_host_dispatch_shortcut(h,'P',1,0));
     CHECK(ui_native_window_set_menu_layout(w,144,13,6)==0);
+    CHECK(ui_native_window_set_menu_background(w,0xffffff)==0);
     x.menu.title="Renamed";x.menu.order=50;
     CHECK(ui_host_replace_menu_contribution(h,"exports",&x,1)==0);
     menu=GetSubMenu(GetMenu(w),0);label(menu,2,L"Other");label(menu,3,L"Renamed(&X)");
     MENUITEMINFOW mi={sizeof(mi)};mi.fMask=MIIM_FTYPE;
     CHECK(GetMenuItemInfoW(GetMenu(w),0,TRUE,&mi) && (mi.fType&MFT_OWNERDRAW));
+    MENUINFO info={sizeof(info)};info.fMask=MIM_BACKGROUND;
+    HIGHCONTRASTW hc={sizeof(hc)};
+    CHECK(SystemParametersInfoW(SPI_GETHIGHCONTRAST,sizeof(hc),&hc,0));
+    CHECK(GetMenuInfo(GetMenu(w),&info));
+    if(hc.dwFlags&HCF_HIGHCONTRASTON){CHECK(info.hbrBack==NULL);}
+    else{
+        LOGBRUSH brush={0};
+        CHECK(GetObjectW(info.hbrBack,sizeof(brush),&brush)==sizeof(brush) && brush.lbColor==RGB(255,255,255));
+    }
     CHECK(ui_native_window_set_menu_layout(w,0,0,0)==0);
     CHECK(ui_native_shell_set_active(shell,0)==0);
     HWND second_parent=CreateWindowW(L"STATIC",L"",WS_CHILD,0,0,500,300,w,NULL,NULL,NULL);

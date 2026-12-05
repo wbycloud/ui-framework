@@ -10,10 +10,27 @@ typedef struct bar_item {
 typedef struct bar_layout {
     HMENU menu;
     HFONT font;
+    HBRUSH background,original_background;
+    int32_t rgb;
+    int high_contrast;
     uint32_t dpi;int font_px,inset_px;
     int count;
     bar_item *items;
 } bar_layout;
+
+static int bar_high_contrast(void)
+{
+    HIGHCONTRASTW hc={sizeof(hc)};
+    return !SystemParametersInfoW(SPI_GETHIGHCONTRAST,sizeof(hc),&hc,0) ||
+           (hc.dwFlags&HCF_HIGHCONTRASTON);
+}
+
+static BOOL bar_background(HMENU menu,HBRUSH brush)
+{
+    MENUINFO info={sizeof(info)};
+    info.fMask=MIM_BACKGROUND;info.hbrBack=brush;
+    return SetMenuInfo(menu,&info);
+}
 
 static bar_item *bar_find(bar_layout *bar,ULONG_PTR data)
 {
@@ -29,12 +46,15 @@ static void bar_free(bar_layout *bar)
         free(bar->items[i].label);free(bar->items[i].accessible.pszWText);
     }
     if(bar->font)DeleteObject(bar->font);
+    if(bar->background)DeleteObject(bar->background);
     free(bar->items);free(bar);
 }
 
 /* Restore by identity, including when only a prefix was installed. */
 static int bar_restore(bar_layout *bar)
 {
+    if(bar->background && IsMenu(bar->menu) &&
+       !bar_background(bar->menu,bar->original_background))return 0;
     int count=GetMenuItemCount(bar->menu);
     for(int i=0;i<count;++i){
         MENUITEMINFOW mi={sizeof(mi)};
@@ -52,6 +72,10 @@ static LRESULT CALLBACK bar_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id
     bar_layout *bar=(bar_layout *)data;
     if(msg==WM_NCDESTROY){
         bar_restore(bar);RemoveWindowSubclass(w,bar_proc,id);bar_free(bar);
+    }else if((msg==WM_SETTINGCHANGE || msg==WM_THEMECHANGED || msg==WM_SYSCOLORCHANGE) && bar->background){
+        bar->high_contrast=bar_high_contrast();
+        bar_background(bar->menu,bar->high_contrast?NULL:bar->background);
+        DrawMenuBar(w);
     }else if(msg==WM_MEASUREITEM && lp){
         MEASUREITEMSTRUCT *m=(MEASUREITEMSTRUCT *)lp;
         bar_item *item=m->CtlType==ODT_MENU?bar_find(bar,m->itemData):NULL;
@@ -64,8 +88,14 @@ static LRESULT CALLBACK bar_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id
             int bg=active?COLOR_HIGHLIGHT:COLOR_MENUBAR;
             int fg=d->itemState&(ODS_DISABLED|ODS_GRAYED)?COLOR_GRAYTEXT:active?COLOR_HIGHLIGHTTEXT:COLOR_MENUTEXT;
             int save=SaveDC(d->hDC);if(!save)return FALSE;
-            FillRect(d->hDC,&d->rcItem,GetSysColorBrush(bg));
-            SelectObject(d->hDC,bar->font);SetTextColor(d->hDC,GetSysColor(fg));
+            int custom=bar->background && !bar->high_contrast && !active;
+            COLORREF text=GetSysColor(fg);
+            if(custom && fg==COLOR_MENUTEXT){
+                int luma=299*((bar->rgb>>16)&255)+587*((bar->rgb>>8)&255)+114*(bar->rgb&255);
+                text=luma<128000?RGB(255,255,255):RGB(0,0,0);
+            }
+            FillRect(d->hDC,&d->rcItem,custom?bar->background:GetSysColorBrush(bg));
+            SelectObject(d->hDC,bar->font);SetTextColor(d->hDC,text);
             SetBkMode(d->hDC,TRANSPARENT);
             RECT r=d->rcItem;
             DrawTextW(d->hDC,item->label,-1,&r,DT_CENTER|DT_VCENTER|DT_SINGLELINE|
@@ -106,13 +136,40 @@ static ui_status_t bar_prepare_item(bar_layout *bar,int index,HDC dc,int pad,int
     return item->size_bitmap?UI_STATUS_OK:UI_STATUS_PLATFORM_ERROR;
 }
 
+ui_status_t ui_native_window_set_menu_background(void *window,int32_t rgb)
+{
+    HWND w=(HWND)window;DWORD_PTR data=0;
+    if(!valid_window(w)||rgb < -1||rgb>0xffffff)return UI_STATUS_INVALID_ARGUMENT;
+    if(!GetWindowSubclass(w,bar_proc,1,&data))return rgb<0?UI_STATUS_OK:UI_STATUS_NOT_FOUND;
+    bar_layout *bar=(bar_layout *)data;
+    if(!bar->background && rgb<0)return UI_STATUS_OK;
+    if(!bar->background){
+        MENUINFO info={sizeof(info)};info.fMask=MIM_BACKGROUND;
+        if(!GetMenuInfo(bar->menu,&info))return UI_STATUS_PLATFORM_ERROR;
+        bar->original_background=info.hbrBack;
+    }
+    HBRUSH next=rgb<0?NULL:CreateSolidBrush(RGB(rgb>>16,rgb>>8,rgb));
+    if(rgb>=0 && !next)return UI_STATUS_OUT_OF_MEMORY;
+    int hc=bar_high_contrast();
+    HBRUSH effective=next?(hc?NULL:next):bar->original_background;
+    if(!bar_background(bar->menu,effective)){
+        if(next)DeleteObject(next);
+        return UI_STATUS_PLATFORM_ERROR;
+    }
+    if(bar->background)DeleteObject(bar->background);
+    bar->background=next;bar->rgb=rgb;bar->high_contrast=hc;
+    return DrawMenuBar(w)?UI_STATUS_OK:UI_STATUS_PLATFORM_ERROR;
+}
+
 ui_status_t ui_native_window_set_menu_layout(void *window,uint32_t dpi,int font_px,int inset_px)
 {
     HWND w=(HWND)window;DWORD_PTR data=0;
     if(!valid_window(w)||(dpi&&(dpi>768||font_px<1||font_px>128||inset_px<0||inset_px>128)))
         return UI_STATUS_INVALID_ARGUMENT;
+    int32_t rgb=-1;
     if(GetWindowSubclass(w,bar_proc,1,&data)){
         bar_layout *old=(bar_layout *)data;
+        if(old->background)rgb=old->rgb;
         if(!bar_restore(old))return UI_STATUS_PLATFORM_ERROR;
         RemoveWindowSubclass(w,bar_proc,1);bar_free(old);DrawMenuBar(w);
     }
@@ -152,6 +209,7 @@ ui_status_t ui_native_window_set_menu_layout(void *window,uint32_t dpi,int font_
         }
         (void)ui_native_window_set_menu_layout(w,0,0,0);return UI_STATUS_PLATFORM_ERROR;
     }
+    if(rgb>=0)return ui_native_window_set_menu_background(w,rgb);
     return DrawMenuBar(w)?UI_STATUS_OK:UI_STATUS_PLATFORM_ERROR;
 }
 
@@ -164,15 +222,19 @@ ui_status_t ui_win32_replace_attached_menu(HWND w,HMENU menu)
         return SetMenu(w,menu)?UI_STATUS_OK:UI_STATUS_PLATFORM_ERROR;
     bar_layout *bar=(bar_layout *)data;
     uint32_t dpi=bar->dpi;int font=bar->font_px,inset=bar->inset_px;
+    int32_t rgb=bar->background?bar->rgb:-1;
     HMENU old=GetMenu(w);
     ui_status_t status=ui_native_window_set_menu_layout(w,0,0,0);
     if(status!=UI_STATUS_OK)return status;
     status=SetMenu(w,menu)?UI_STATUS_OK:UI_STATUS_PLATFORM_ERROR;
     if(status==UI_STATUS_OK && GetMenuItemCount(menu)>0)
         status=ui_native_window_set_menu_layout(w,dpi,font,inset);
+    if(status==UI_STATUS_OK && rgb>=0 && GetMenuItemCount(menu)>0)
+        status=ui_native_window_set_menu_background(w,rgb);
     if(status!=UI_STATUS_OK){
         SetMenu(w,old);
         (void)ui_native_window_set_menu_layout(w,dpi,font,inset);
+        if(rgb>=0)(void)ui_native_window_set_menu_background(w,rgb);
     }
     return status;
 }
