@@ -273,6 +273,7 @@ int ui_content_slot_belongs_to(const ui_content_slot_t *slot,const ui_host_t *ho
 {return slot&&slot->shell&&slot->shell->native->host==host;}
 #include "headless_layout.inc"
 
+ui_status_t ui_shell_update_menu(ui_host_t *host){(void)host;return UI_STATUS_OK;}
 void ui_shell_refresh_titles(ui_host_t *host){(void)host;}
 
 void ui_shell_hide_tooltips(ui_host_t *host){(void)host;}

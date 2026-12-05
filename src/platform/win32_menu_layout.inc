@@ -10,6 +10,7 @@ typedef struct bar_item {
 typedef struct bar_layout {
     HMENU menu;
     HFONT font;
+    uint32_t dpi;int font_px,inset_px;
     int count;
     bar_item *items;
 } bar_layout;
@@ -121,7 +122,7 @@ ui_status_t ui_native_window_set_menu_layout(void *window,uint32_t dpi,int font_
     bar_layout *bar=calloc(1,sizeof(*bar));if(!bar)return UI_STATUS_OUT_OF_MEMORY;
     bar->menu=menu;bar->items=calloc((size_t)count,sizeof(*bar->items));
     if(!bar->items){bar_free(bar);return UI_STATUS_OUT_OF_MEMORY;}
-    bar->count=count;
+    bar->count=count;bar->dpi=dpi;bar->font_px=font_px;bar->inset_px=inset_px;
     NONCLIENTMETRICSW metrics={sizeof(metrics)};
     if(!SystemParametersInfoW(SPI_GETNONCLIENTMETRICS,sizeof(metrics),&metrics,0)){
         bar_free(bar);return UI_STATUS_PLATFORM_ERROR;
@@ -152,4 +153,26 @@ ui_status_t ui_native_window_set_menu_layout(void *window,uint32_t dpi,int font_
         (void)ui_native_window_set_menu_layout(w,0,0,0);return UI_STATUS_PLATFORM_ERROR;
     }
     return DrawMenuBar(w)?UI_STATUS_OK:UI_STATUS_PLATFORM_ERROR;
+}
+
+/* A model update replaces the framework-owned HMENU. Carry forward the
+ * caller's per-window metrics before the old menu is destroyed. */
+ui_status_t ui_win32_replace_attached_menu(HWND w,HMENU menu)
+{
+    DWORD_PTR data=0;
+    if(!GetWindowSubclass(w,bar_proc,1,&data))
+        return SetMenu(w,menu)?UI_STATUS_OK:UI_STATUS_PLATFORM_ERROR;
+    bar_layout *bar=(bar_layout *)data;
+    uint32_t dpi=bar->dpi;int font=bar->font_px,inset=bar->inset_px;
+    HMENU old=GetMenu(w);
+    ui_status_t status=ui_native_window_set_menu_layout(w,0,0,0);
+    if(status!=UI_STATUS_OK)return status;
+    status=SetMenu(w,menu)?UI_STATUS_OK:UI_STATUS_PLATFORM_ERROR;
+    if(status==UI_STATUS_OK && GetMenuItemCount(menu)>0)
+        status=ui_native_window_set_menu_layout(w,dpi,font,inset);
+    if(status!=UI_STATUS_OK){
+        SetMenu(w,old);
+        (void)ui_native_window_set_menu_layout(w,dpi,font,inset);
+    }
+    return status;
 }

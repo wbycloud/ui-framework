@@ -1069,6 +1069,11 @@ if(UI_BUILD_TESTS AND WIN32)
 endif()
 
 if(UI_BUILD_TESTS AND TARGET ui_framework_shared)
+    add_executable(ui_menu_contributions_test tests/menu_contributions.c)
+    target_link_libraries(ui_menu_contributions_test PRIVATE ui_framework_shared)
+    add_test(NAME ui_menu_contributions COMMAND ui_menu_contributions_test)
+    set_tests_properties(ui_menu_contributions PROPERTIES TIMEOUT 20 RUN_SERIAL TRUE)
+
     add_executable(ui_native_menu_layout_test tests/native_menu_layout.c)
     target_link_libraries(ui_native_menu_layout_test PRIVATE ui_framework_shared oleacc oleaut32 ole32 uuid)
     if(MSVC)

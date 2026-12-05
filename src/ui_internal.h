@@ -127,6 +127,7 @@ struct ui_host {
     ui_command_entry_t *commands;
     ui_menu_entry_t *menus;
     void *menu_groups, *menu_popup;
+    int menu_updating;
     int menu_alt_pending, menu_routing;
     uint32_t menu_pressed_key;
     ui_toolbar_entry_t *toolbars;
@@ -159,6 +160,8 @@ struct ui_host {
 };
 
 struct ui_command_entry {
+    char *menu_contribution;
+    int shortcut_custom;
     int capability_generated; /* ID/Schema borrowed; title is an owned UI projection. */
     char *id;
     char *title;
@@ -171,6 +174,7 @@ struct ui_command_entry {
 };
 
 struct ui_menu_entry {
+    const char *contribution; /* owned by paired command */
     char *id;
     char *menu_path;
     char *title;
@@ -292,6 +296,9 @@ void ui_menus_component_invalidated(ui_host_t *,ui_component_t *,uint64_t);
 int ui_component_menu_target_valid(ui_component_t *,uint64_t,uint64_t);
 ui_status_t ui_component_menu_anchor(ui_component_t *,ui_host_t *,uint64_t,ui_rect_t *,void **,uint64_t *);
 void ui_shell_sync_visual(ui_host_t *host);
+ui_status_t ui_shell_update_menu(ui_host_t *host);
+void ui_menu_shortcut_text(const ui_command_entry_t *,char out[80]);
+uint32_t ui_menu_group_key(ui_host_t *,const char *);
 void ui_shell_refresh_titles(ui_host_t *host);
 UI_API void ui_components_set_theme(ui_host_t *host, int dark);
 void ui_components_layout(ui_host_t *host);

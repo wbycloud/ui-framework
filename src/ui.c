@@ -394,6 +394,7 @@ static void free_commands(ui_command_entry_t *entry)
         free(entry->id);
         free(entry->title);
         free(entry->params_schema_json);
+        free(entry->menu_contribution);
         free(entry);
         entry = next;
     }
@@ -780,6 +781,8 @@ ui_status_t ui_host_register_menu_item(ui_host_t *host,
     return UI_STATUS_OK;
 }
 
+#include "menu_contributions.inc"
+
 ui_status_t ui_host_register_toolbar(ui_host_t *host,
                                      const ui_toolbar_desc_t *desc)
 {
@@ -973,7 +976,7 @@ uint64_t ui_host_dispatch_shortcut(ui_host_t *host, uint32_t key,
     uint32_t modifiers, int text_editing)
 {
     ui_command_entry_t *command;
-    if (!host) return 0;
+    if (!host || !key || host->menu_updating) return 0;
     /* Edit gestures remain with the focused Web/native editor. */
     if (text_editing && (key==8 || key==46 || key==37 || key==38 || key==39 || key==40 ||
         key==36 || key==35 || ((modifiers&UI_INPUT_MODIFIER_CONTROL) &&
@@ -994,7 +997,7 @@ uint64_t ui_host_invoke(ui_host_t *host,
     ui_pending_request_t *pending;
     uint64_t request_id;
 
-    if (host == NULL || host->dispatch_blocked || command_id == NULL || command_id[0] == '\0') {
+    if (host == NULL || host->dispatch_blocked || host->menu_updating || command_id == NULL || command_id[0] == '\0') {
         return 0u;
     }
     if(host->capability_read_entries&&(!ui_language_thread_ok(host)||!host->next_request_id||host->next_request_id==UINT64_MAX))return 0u;

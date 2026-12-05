@@ -41,6 +41,29 @@ typedef struct ui_menu_popup_desc {
     ui_menu_anchor_t anchor;
     uint64_t target_id;
 } ui_menu_popup_desc_t;
+/* Instance-local, UI thread. Replace the complete named contribution; count=0
+ * removes it. Each ordinary command has one owned menu item. The two IDs may
+ * differ. Incoming descriptors are copied as at registration; handler data is
+ * borrowed. Existing static/group registrations keep their identities.
+ * Perform outside dispatch/menu tracking. PENDING means nothing was applied;
+ * retry after the callback, open menu or outstanding group command finishes. */
+typedef struct ui_menu_contribution_item {
+    ui_command_desc_t command;
+    ui_menu_item_desc_t menu;
+} ui_menu_contribution_item_t;
+UI_API ui_status_t ui_host_replace_menu_contribution(ui_host_t *host,
+    const char *group_id, const ui_menu_contribution_item_t *items, size_t count);
+
+/* Batch is checked as a final mapping, so swaps are allowed. {0,0} clears.
+ * Targets are ordinary static commands; capability shortcuts retain their
+ * original input contract. A conflicting final chord rejects the whole batch. */
+typedef struct ui_command_shortcut_change {
+    const char *command_id;
+    uint32_t key, modifiers;
+} ui_command_shortcut_change_t;
+UI_API ui_status_t ui_host_set_command_shortcuts(ui_host_t *host,
+    const ui_command_shortcut_change_t *changes, size_t count);
+
 #define UI_MENU_MAX_ITEMS 128u
 UI_API ui_status_t ui_host_register_menu_group(ui_host_t *, const ui_menu_group_desc_t *);
 /* NULL/empty path visits root groups, otherwise its direct items/subgroups. */

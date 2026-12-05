@@ -99,7 +99,9 @@ struct ui_native_shell {
     uint32_t font_dpi;
     ui_native_command_binding_t *bindings;
     size_t binding_count;
-    size_t binding_capacity;
+    size_t binding_capacity, menu_binding_count;
+    const struct ui_native_shell *previous_bindings; /* candidate build only */
+    UINT high_command;
     ui_native_panel_t *panels;
     size_t panel_count;
     size_t panel_capacity;
@@ -135,6 +137,7 @@ static void prepare_layout(ui_native_shell_t *);
 static int panel_tab_visible(const ui_native_panel_t *);
 static int native_menu_attach(ui_native_shell_t *);
 static void native_menu_detach(ui_native_shell_t *);
+ui_status_t ui_win32_replace_attached_menu(HWND,HMENU);
 static int native_menu_style(HMENU);
 
 static ui_content_slot_t *find_slot(ui_native_shell_t *shell,
@@ -515,6 +518,30 @@ static HMENU find_submenu(HMENU menu, const wchar_t *title)
     return NULL;
 }
 
+/* Existing ampersand markup remains valid. Add explicit SDK access keys when
+ * the business title doesn't contain its own mnemonic. */
+static wchar_t *menu_caption(const char *text,uint32_t key,const ui_command_entry_t *cmd)
+{
+    wchar_t *base=utf8_to_wide(text);
+    if(!base)return NULL;
+    char shortcut[80]="";
+    int custom=cmd && (cmd->shortcut_custom || cmd->menu_contribution);
+    if(custom){
+        wchar_t *tab=wcschr(base,L'\t');if(tab)*tab=0;
+        ui_menu_shortcut_text(cmd,shortcut);
+    }
+    for(const wchar_t *p=base;key && *p;++p)if(*p==L'&'){
+        if(p[1]==L'&')++p;else key=0;
+    }
+    if(!key && !*shortcut)return base;
+    size_t n=wcslen(base),len=strlen(shortcut);
+    wchar_t *out=realloc(base,(n+len+7)*sizeof(*out));
+    if(!out){free(base);return NULL;}
+    if(key){out[n++]=L'(';out[n++]=L'&';out[n++]=(wchar_t)key;out[n++]=L')';}
+    if(len){out[n++]=L'\t';for(size_t j=0;j<len;++j)out[n++]=(wchar_t)shortcut[j];}
+    out[n]=0;return out;
+}
+
 static HMENU get_or_create_menu_path(ui_host_t *host, HMENU root, const char *path)
 {
     char *copy;
@@ -538,7 +565,7 @@ static HMENU get_or_create_menu_path(ui_host_t *host, HMENU root, const char *pa
             free(copy);
             return NULL;
         }
-        title = utf8_to_wide(ui_menus_group_title(host,copy));
+        title = menu_caption(ui_menus_group_title(host,copy),ui_menu_group_key(host,copy),NULL);
         if (title == NULL) {
             free(copy);
             return NULL;
@@ -579,6 +606,7 @@ static ui_status_t refresh_menu(ui_native_shell_t *shell,int bind)
     if (!collect_menu_entries(shell, &entries, &count)) {
         return UI_STATUS_OUT_OF_MEMORY;
     }
+    if(!bind && count!=shell->menu_binding_count){free(entries);return UI_STATUS_PENDING;}
     menu = CreateMenu();
     if (menu == NULL) {
         free(entries);
@@ -586,7 +614,9 @@ static ui_status_t refresh_menu(ui_native_shell_t *shell,int bind)
     }
 
     for (index = 0u; index < count; ++index) {
-        wchar_t *title = utf8_to_wide(entries[index]->title);
+        ui_command_entry_t *cmd=shell->host->commands;
+        while(cmd && strcmp(cmd->id,entries[index]->command_id))cmd=cmd->next;
+        wchar_t *title=menu_caption(entries[index]->title,entries[index]->access_key,cmd);
         HMENU target;
         UINT native_id;
 
@@ -602,8 +632,17 @@ static ui_status_t refresh_menu(ui_native_shell_t *shell,int bind)
             free(entries);
             return UI_STATUS_OUT_OF_MEMORY;
         }
-        native_id = UI_NATIVE_FIRST_COMMAND + (UINT)(bind?shell->binding_count:index);
-        if (target == NULL || native_id >= 0xF000u ||
+        native_id = bind?UI_NATIVE_FIRST_COMMAND+(UINT)shell->binding_count:shell->bindings[index].native_id;
+        if(shell->previous_bindings){
+            const ui_native_shell_t *old=shell->previous_bindings;
+            size_t j=0;
+            for(;j<old->menu_binding_count;++j)
+                if(!strcmp(entries[index]->id,old->bindings[j].item_id) &&
+                   !strcmp(entries[index]->command_id,old->bindings[j].command_id))break;
+            native_id=j<old->menu_binding_count?old->bindings[j].native_id:++shell->high_command;
+        }
+        if(native_id>=0xF000u){free(title);DestroyMenu(menu);free(entries);return UI_STATUS_LIMIT_EXCEEDED;}
+        if (target == NULL ||
             (bind&&!add_binding(shell, native_id, entries[index]->command_id)) ||
             !AppendMenuW(target, MF_STRING, native_id, title)) {
             free(title);
@@ -635,6 +674,41 @@ static ui_status_t refresh_menu(ui_native_shell_t *shell,int bind)
     }
     if (shell->menu != NULL) DestroyMenu(shell->menu);
     shell->menu = menu;
+    if(bind)shell->menu_binding_count=count;
+    return UI_STATUS_OK;
+}
+
+/* Build the new HMENU and binding map off screen. Keep toolbar IDs and all
+ * unaffected menu IDs valid; a removed item's ID cannot hit a new command. */
+ui_status_t ui_shell_update_menu(ui_host_t *host)
+{
+    ui_native_shell_t *s=host->shell?host->shell->native:NULL;
+    if(!s||s->offscreen)return UI_STATUS_OK;
+    if(s->menu_loop)return UI_STATUS_PENDING;
+    ui_native_shell_t trial={0};
+    trial.host=host;trial.web_chrome=1;trial.previous_bindings=s;
+    trial.high_command=s->high_command>UI_NATIVE_FIRST_COMMAND?s->high_command:UI_NATIVE_FIRST_COMMAND;
+    for(size_t i=0;i<s->binding_count;++i)
+        if(trial.high_command<s->bindings[i].native_id)trial.high_command=s->bindings[i].native_id;
+    ui_status_t status=refresh_menu(&trial,1);
+    for(size_t i=s->menu_binding_count;status==UI_STATUS_OK && i<s->binding_count;++i){
+        ui_native_command_binding_t *b=&s->bindings[i];
+        if(!add_binding(&trial,b->native_id,b->command_id))status=UI_STATUS_OUT_OF_MEMORY;
+        else trial.bindings[trial.binding_count-1].item_id=b->item_id;
+    }
+    if(status==UI_STATUS_OK && !s->web_chrome && s->active)
+        status=ui_win32_replace_attached_menu(s->menu_owner,trial.menu);
+    if(status!=UI_STATUS_OK){
+        if(trial.menu)DestroyMenu(trial.menu);
+        free_bindings(&trial);return status;
+    }
+    HMENU old=s->menu;
+    s->menu=trial.menu;s->menu_generation++;s->menu_candidate=0;
+    free_bindings(s);s->bindings=trial.bindings;s->binding_count=trial.binding_count;
+    s->binding_capacity=trial.binding_capacity;s->menu_binding_count=trial.menu_binding_count;
+    s->high_command=trial.high_command;
+    if(old)DestroyMenu(old);
+    if(!s->web_chrome && s->active)DrawMenuBar(s->menu_owner);
     return UI_STATUS_OK;
 }
 
