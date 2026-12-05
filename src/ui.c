@@ -937,6 +937,7 @@ ui_status_t ui_host_set_command_state(ui_host_t *host, const char *id,
     if (!host || !id || !state || state->size < sizeof(*state)) return UI_STATUS_INVALID_ARGUMENT;
     entry = find_command(host, id); if (!entry) return UI_STATUS_NOT_FOUND;
     entry->state = *state;
+    ui_shell_sync_menu_state(host,id,1);
     ui_menus_commands_changed(host);
     return ui_host_emit_event(host, "ui.commands.changed", "{}");
 }
@@ -959,7 +960,7 @@ ui_status_t ui_host_set_item_state(ui_host_t *host, const char *id,
     for (tool=host->toolbar_items; tool; tool=tool->next) if (!strcmp(tool->id,id)) {
         tool->state=*state; found=1;
     }
-    if(found)ui_menus_commands_changed(host);
+    if(found){ui_shell_sync_menu_state(host,id,0);ui_menus_commands_changed(host);}
     return found?ui_host_emit_event(host,"ui.commands.changed","{}"):UI_STATUS_NOT_FOUND;
 }
 ui_status_t ui_host_set_item_image(ui_host_t *host,const char *id,uint64_t image)

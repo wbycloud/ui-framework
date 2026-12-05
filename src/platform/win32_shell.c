@@ -594,6 +594,29 @@ static HMENU get_or_create_menu_path(ui_host_t *host, HMENU root, const char *pa
     return current;
 }
 
+static UINT menu_enabled_flag(const ui_command_state_t *command,const ui_command_state_t *item)
+{
+    return command && command->visible && command->enabled && !command->busy &&
+           item->visible && item->enabled && !item->busy ? MF_ENABLED : MF_GRAYED;
+}
+
+/* Bindings borrow each item's registry ID. Keep an open popup's handle valid. */
+void ui_shell_sync_menu_state(ui_host_t *host,const char *id,int by_command)
+{
+    ui_native_shell_t *s=host->shell?host->shell->native:NULL;
+    if(!s || s->offscreen || !s->menu)return;
+    for(ui_menu_entry_t *m=host->menus;m;m=m->next){
+        if(strcmp(id,by_command?m->command_id:m->id))continue;
+        ui_command_state_t state={0};state.size=sizeof(state);
+        if(ui_host_get_command_state(host,m->command_id,&state)!=UI_STATUS_OK)continue;
+        for(size_t i=0;i<s->menu_binding_count && i<s->binding_count;++i){
+            if(s->bindings[i].item_id!=m->id)continue;
+            EnableMenuItem(s->menu,s->bindings[i].native_id,MF_BYCOMMAND|menu_enabled_flag(&state,&m->state));
+            break;
+        }
+    }
+}
+
 static ui_status_t refresh_menu(ui_native_shell_t *shell,int bind)
 {
     HMENU menu;
@@ -644,7 +667,7 @@ static ui_status_t refresh_menu(ui_native_shell_t *shell,int bind)
         if(native_id>=0xF000u){free(title);DestroyMenu(menu);free(entries);return UI_STATUS_LIMIT_EXCEEDED;}
         if (target == NULL ||
             (bind&&!add_binding(shell, native_id, entries[index]->command_id)) ||
-            !AppendMenuW(target, MF_STRING, native_id, title)) {
+            !AppendMenuW(target, MF_STRING|menu_enabled_flag(cmd?&cmd->state:NULL,&entries[index]->state), native_id, title)) {
             free(title);
             DestroyMenu(menu);
             free(entries);
@@ -660,7 +683,7 @@ static ui_status_t refresh_menu(ui_native_shell_t *shell,int bind)
     shell->menu_candidate=0;
 
     if (!shell->web_chrome && shell->active) {
-        if (!SetMenu(shell->menu_owner, menu)) {
+        if (ui_win32_replace_attached_menu(shell->menu_owner,menu)!=UI_STATUS_OK) {
             DestroyMenu(menu);
             return UI_STATUS_PLATFORM_ERROR;
         }
@@ -1946,6 +1969,11 @@ ui_status_t ui_native_shell_handle_message(ui_native_shell_t *shell,
     if (command_id == NULL) {
         return UI_STATUS_NOT_FOUND;
     }
+    UINT menu_state=GetMenuState(shell->menu,(UINT)LOWORD(w_param),MF_BYCOMMAND);
+    if(menu_state!=(UINT)-1 && (menu_state&(MF_DISABLED|MF_GRAYED)))return UI_STATUS_OK;
+    ui_command_state_t state={0};state.size=sizeof(state);
+    if(ui_host_get_command_state(shell->host,command_id,&state)!=UI_STATUS_OK ||
+       !state.enabled || !state.visible || state.busy)return UI_STATUS_OK;
     (void)ui_host_invoke(shell->host, command_id, "{}", "native");
     return UI_STATUS_OK;
 }

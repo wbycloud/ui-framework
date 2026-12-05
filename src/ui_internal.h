@@ -299,6 +299,7 @@ void ui_shell_sync_visual(ui_host_t *host);
 ui_status_t ui_shell_update_menu(ui_host_t *host);
 void ui_menu_shortcut_text(const ui_command_entry_t *,char out[80]);
 uint32_t ui_menu_group_key(ui_host_t *,const char *);
+void ui_shell_sync_menu_state(ui_host_t *,const char *id,int by_command);
 void ui_shell_refresh_titles(ui_host_t *host);
 UI_API void ui_components_set_theme(ui_host_t *host, int dark);
 void ui_components_layout(ui_host_t *host);
