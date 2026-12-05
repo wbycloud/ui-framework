@@ -67,10 +67,29 @@ static int bar_restore(bar_layout *bar)
     return 1;
 }
 
+/* USER32 paints a separate physical pixel between the menu and the client. */
+static void bar_draw_seam(HWND w,bar_layout *bar)
+{
+    RECT last,client,frame;POINT origin={0};
+    if(!bar->background || bar->high_contrast || GetMenu(w)!=bar->menu ||
+       !GetMenuItemRect(w,bar->menu,(UINT)(bar->count-1),&last) ||
+       !ClientToScreen(w,&origin) || last.bottom!=origin.y-1 ||
+       !GetClientRect(w,&client) || !GetWindowRect(w,&frame))return;
+    RECT seam={origin.x-frame.left,last.bottom-frame.top,
+               origin.x-frame.left+client.right,origin.y-frame.top};
+    HDC dc=GetWindowDC(w);
+    if(dc){FillRect(dc,&seam,bar->background);ReleaseDC(w,dc);}
+}
+
 static LRESULT CALLBACK bar_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR data)
 {
     bar_layout *bar=(bar_layout *)data;
-    if(msg==WM_NCDESTROY){
+    if((msg==WM_NCPAINT || (msg==WM_NCACTIVATE && lp!=-1)) && bar->background && !bar->high_contrast){
+        LRESULT result=DefSubclassProc(w,msg,wp,lp);
+        DWORD_PTR current;
+        if(GetWindowSubclass(w,bar_proc,id,&current))bar_draw_seam(w,(bar_layout *)current);
+        return result;
+    }else if(msg==WM_NCDESTROY){
         bar_restore(bar);RemoveWindowSubclass(w,bar_proc,id);bar_free(bar);
     }else if((msg==WM_SETTINGCHANGE || msg==WM_THEMECHANGED || msg==WM_SYSCOLORCHANGE) && bar->background){
         bar->high_contrast=bar_high_contrast();

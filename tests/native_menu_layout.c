@@ -109,6 +109,24 @@ static COLORREF bar_pixel(HWND w,int tail)
     ReleaseDC(w,dc);CHECK(c!=CLR_INVALID);return c;
 }
 
+static COLORREF check_seam(HWND w,COLORREF expected)
+{
+    RECT frame,first,client;POINT origin={0};
+    CHECK(GetWindowRect(w,&frame) && GetClientRect(w,&client) && ClientToScreen(w,&origin));
+    CHECK(GetMenuItemRect(w,GetMenu(w),0,&first));
+    HDC dc=GetWindowDC(w);
+    int y=origin.y-frame.top;
+    COLORREF seam=GetPixel(dc,origin.x-frame.left,y-1);
+    printf("menu bottom=%ld client top=%d seam=%06lx expected=%06lx\n",
+           first.bottom-frame.top,y,seam,expected);
+    for(int i=0;i<3;++i){
+        int x=origin.x-frame.left+(i==0?0:i==1?client.right/2:client.right-1);
+        CHECK(GetPixel(dc,x,y-1)==(expected==CLR_INVALID?seam:expected));
+        CHECK(GetPixel(dc,x,y)==RGB(0,0,0));
+    }
+    ReleaseDC(w,dc);return seam;
+}
+
 static void leave_menu(HWND w)
 {
     POINT p={30,60};ClientToScreen(w,&p);CHECK(SetCursorPos(p.x,p.y));
@@ -121,6 +139,7 @@ int main(void)
 {
     CoInitialize(NULL);
     WNDCLASSW wc={0};wc.lpfnWndProc=proc;wc.hInstance=GetModuleHandleW(NULL);
+    wc.hbrBackground=(HBRUSH)GetStockObject(BLACK_BRUSH);
     wc.lpszClassName=L"UiLogicalMenuTest";CHECK(RegisterClassW(&wc));
     HMENU bar=CreateMenu();file_menu=CreatePopupMenu();
     AppendMenuW(file_menu,MF_STRING,23,L"打开");AppendMenuW(bar,MF_POPUP,(UINT_PTR)file_menu,L"文件(&F)");
@@ -147,13 +166,16 @@ int main(void)
         RedrawWindow(w,NULL,NULL,RDW_INVALIDATE|RDW_FRAME|RDW_UPDATENOW);
         ink[i]=title_ink(w,r);
         COLORREF initial=bar_pixel(w,1),item=bar_pixel(w,0);
+        COLORREF seam=check_seam(w,CLR_INVALID);
         CHECK(ui_native_window_set_menu_background(w,0xffffff)==UI_STATUS_OK);
         COLORREF white_tail=bar_pixel(w,1),white_item=bar_pixel(w,0);
+        check_seam(w,contrast?seam:RGB(255,255,255));
         CHECK(white_tail==(contrast?initial:RGB(255,255,255)) &&
               white_item==(contrast?item:RGB(255,255,255)));
         CHECK(ui_native_window_set_menu_background(w,0x203448)==UI_STATUS_OK);
         SendMessageW(w,WM_THEMECHANGED,0,0);
         COLORREF dark_tail=bar_pixel(w,1),dark_item=bar_pixel(w,0);
+        check_seam(w,contrast?seam:RGB(32,52,72));
         CHECK(dark_tail==(contrast?initial:RGB(32,52,72)) &&
               dark_item==(contrast?item:RGB(32,52,72)));
         CHECK(bar_pixel(other,1)==control);
@@ -163,8 +185,10 @@ int main(void)
         RECT restored;CHECK(GetMenuItemRect(w,bar,0,&restored) && EqualRect(&restored,&r));
         open_close(w,0);open_close(w,1);
         leave_menu(w);
+        check_seam(w,contrast?seam:RGB(32,52,72));
         CHECK(ui_native_window_set_menu_background(w,-1)==UI_STATUS_OK);
         COLORREF reset_tail=bar_pixel(w,1),reset_item=bar_pixel(w,0);
+        check_seam(w,seam);
         printf("pixels COLORREF item/tail: before %06lx/%06lx white %06lx/%06lx dark %06lx/%06lx reset %06lx/%06lx\n",
                item,initial,white_item,white_tail,dark_item,dark_tail,reset_item,reset_tail);
         CHECK(reset_tail==initial && reset_item==item);
