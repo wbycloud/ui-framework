@@ -39,7 +39,7 @@ typedef struct lw_style {
     int height_percent;
     int hidden;
     int scroll;
-    int background_set;
+    enum { LW_BG_UNSET, LW_BG_SOLID, LW_BG_TRANSPARENT } background_kind;
     unsigned background;
     int display_flex, absolute, left, top, right, bottom;
     int min_width, max_width, min_height, max_height;
@@ -411,7 +411,7 @@ static ui_status_t lw_apply_style(lw_style_t *style, char *text)
             } else if (_stricmp(key, "background") == 0 || _stricmp(key, "background-color") == 0) {
                 int result = lw_color(value, &style->background);
                 if (!result) return UI_STATUS_UNSUPPORTED;
-                style->background_set = result == 1;
+                style->background_kind = result == 1 ? LW_BG_SOLID : LW_BG_TRANSPARENT;
             } else if (!strcmp(key, "color") || !strcmp(key, "border-color") || !strcmp(key,"outline-color")) {
                 if (lw_color(value, !strcmp(key,"color") ? &style->color : !strcmp(key,"outline-color") ? &style->outline_color : &style->border_color) != 1)
                     return UI_STATUS_UNSUPPORTED;
@@ -829,7 +829,7 @@ static void lw_motion_stop(lw_view_t *view)
 static void lw_compute_style(lw_view_t *view, int index)
 {
     lw_node_t *node = &view->nodes[index];
-    int can_fade = node->visible && node->style.background_set && node->style.transition_ms;
+    int can_fade = node->visible && node->style.background_kind==LW_BG_SOLID && node->style.transition_ms;
     unsigned old_background = node->style.background;
     unsigned old_ink = node->style.color;
     ULONGLONG now = node->fade_start ? GetTickCount64() : 0;
@@ -838,7 +838,7 @@ static void lw_compute_style(lw_view_t *view, int index)
     char declarations[LW_ATTR_CAP];
     lw_style_default(&node->style);
     if(view->restricted){node->style.color=0x242424;node->style.font_size=16;
-        if(index==view->root){node->style.background_set=1;node->style.background=0xffffff;}}
+        if(index==view->root){node->style.background_kind=LW_BG_SOLID;node->style.background=0xffffff;}}
     /* Unstyled public pages keep a keyboard indicator; authored outline rules
        can override it. Mouse focus still preserves the focused node. */
     if(view->focused==index&&view->keyboard_focus&&!lw_input(node)){
@@ -881,7 +881,7 @@ static void lw_compute_style(lw_view_t *view, int index)
     /* Commit foreground and background together on a theme switch. */
     if (index==view->root) view->palette_changed=old_background!=node->style.background;
     if (!can_fade || view->palette_changed || old_ink!=node->style.color || !node->visible ||
-        !node->style.transition_ms || !node->style.background_set || node->disabled || !view->motion_enabled)
+        !node->style.transition_ms || node->style.background_kind!=LW_BG_SOLID || node->disabled || !view->motion_enabled)
         node->fade_start = 0;
     else if (old_background != node->style.background) {
         node->fade_from=displayed; node->fade_start=now ? now : GetTickCount64();
@@ -1949,19 +1949,21 @@ static void lw_paint(lw_view_t *view, HDC dc, RECT client, uint32_t *pixels, int
         rect = lw_pixel_rect(view,node->rect); clip = lw_pixel_rect(view,node->clip);
         if (!RectVisible(dc,&clip)) continue;
         saved = SaveDC(dc); IntersectClipRect(dc,clip.left,clip.top,clip.right,clip.bottom);
-        if (node->kind == 2 || node->style.background_set || node->style.border) {
-            unsigned color = node->style.background_set ? lw_background_at(node,now) : node->kind == 2 ? 0x3968a8u : 0x202226u;
+        int filled=node->style.background_kind==LW_BG_SOLID ||
+                   (node->kind==2 && node->style.background_kind==LW_BG_UNSET);
+        if (filled || node->style.border) {
+            unsigned color = node->style.background_kind==LW_BG_SOLID ? lw_background_at(node,now) : 0x3968a8u;
             if (node->style.radius && pixels) {
                 lw_round_box(dc,pixels,stride,rect,clip,lw_pixel(node->style.radius,view->dpi),
                              lw_pixel(node->style.border,view->dpi),node->style.border_color,
-                             node->style.background_set || node->kind==2,color);
+                             filled,color);
             } else if (!node->style.radius && !node->style.border) {
                 SetDCBrushColor(dc,lw_rgb(color));
                 FillRect(dc,&rect,(HBRUSH)GetStockObject(DC_BRUSH));
             } else {
             HPEN pen = CreatePen(PS_SOLID,lw_pixel(node->style.border,view->dpi),lw_rgb(node->style.border_color));
             HGDIOBJ old_pen, old_brush;
-            brush = node->style.background_set||node->kind==2?CreateSolidBrush(lw_rgb(color)):NULL;
+            brush = filled?CreateSolidBrush(lw_rgb(color)):NULL;
             old_brush = SelectObject(dc,brush?brush:GetStockObject(NULL_BRUSH));
             old_pen = SelectObject(dc,node->style.border ? pen : GetStockObject(NULL_PEN));
             if (node->style.radius) RoundRect(dc,rect.left,rect.top,rect.right,rect.bottom,
