@@ -98,7 +98,7 @@ typedef struct host_window {
     uint64_t title_popup_instance;
     ui_language_info_t popup_language;
     char *command,*params,*log;
-    int refreshing,refresh_pending,exiting,dark,assistant_expanded,assistant_manual,ai_general;
+    int refreshing,refresh_pending,exiting,dark,app_window,assistant_expanded,assistant_manual,ai_general;
     char *ai_general_state,*ai_general_active;
     uint64_t ai_assistant_binding;char ai_assistant_binding_hash[65];
     uint64_t ai_assistant_generation;
@@ -601,7 +601,8 @@ static void send_state(host_window_t *s,char **layout_state)
         json_append(&json,",\"menuGroups\":[");{HDC dc=GetDC(s->hwnd);HFONT font=CreateFontW(-MulDiv(13,(int)s->dpi,96),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");HGDIOBJ previous=SelectObject(dc,font);menu_state_writer_t writer={&json,0,dc,s->dpi};if(ui_host_visit_menu(info.host,"",state_menu_group,&writer)!=UI_STATUS_OK)json.failed=1;SelectObject(dc,previous);DeleteObject(font);ReleaseDC(s->hwnd,dc);}json_append(&json,"]");
         json_append(&json,",\"tools\":[");state_tools(&json,info.host);json_append(&json,"],\"panels\":[");state_panels(&json,&info);json_append(&json,"],\"status\":");json_string(&json,ui_host_status_text(info.host));
     }else json_append(&json,",\"activeLabel\":\"\",\"menuGroups\":[],\"tools\":[],\"panels\":[]");
-    if(!json.failed)ai_panel_json(s,&json);else ai_projection_invalidate(s);
+    if(s->app_window)json_append(&json,",\"appWindow\":true");
+    else if(!json.failed)ai_panel_json(s,&json);else ai_projection_invalidate(s);
     json_append(&json,"}");
     (void)layout_state;
     if(!json.failed&&json.text&&ai_projection_send(s,json.text)){
@@ -700,7 +701,7 @@ static void open_path(host_window_t *s,const wchar_t *path)
 }
 static void open_arguments(host_window_t *s,int count,wchar_t **args)
 {
-    for(int i=1;i<count;++i){
+    for(int i=s->app_window?2:1;i<count;++i){
         if(!wcscmp(args[i],L"--view")){
             if(i+2>=count){show_error(s,"Expected --view NAME PACKAGE");break;}
             char *view=to_utf8(args[i+1]);
@@ -854,7 +855,7 @@ static void process_action(host_window_t *s,host_action_t *action)
             s->title_popup_instance=id;popup_start(s,&json,tr(s,"完整内容 · 关闭"),title,0);popup_finish(s,&json);}return;}
     else if(!strcmp(name,"theme")){ui_theme_mode_t mode=s->dark?UI_THEME_LIGHT:UI_THEME_DARK;
         (void)ui_host_set_theme(s->chrome_host,mode);for(size_t n=0;n<ui_workspace_count(s->workspace);++n)if(get_instance(s,ui_workspace_instance_at(s->workspace,n),&info))(void)ui_host_set_theme(info.host,mode);s->dark=mode==UI_THEME_DARK;}
-    else if(!strcmp(name,"assistant")){ai_projection_invalidate(s);s->assistant_expanded=assistant_visible(s)?-1:1;}
+    else if(!s->app_window&&!strcmp(name,"assistant")){ai_projection_invalidate(s);s->assistant_expanded=assistant_visible(s)?-1:1;}
     else if(!strcmp(name,"menu")){if(s->popup_kind==1)close_popup(s);else menu_popup(s);return;}else if(!strcmp(name,"targets")){selector_popup(s,0);return;}
     else if(!strcmp(name,"app-shortcut")){
         uint64_t key=read_id(action->key),modifiers=read_id(action->modifiers);
@@ -946,7 +947,10 @@ static LRESULT CALLBACK host_proc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp)
         workspace.confirm=on_confirm;workspace.changed=refresh_workspace;workspace.max_permission=UI_ASSISTANT_PERMISSION_DESTRUCTIVE;
         workspace.shell_mode=UI_WORKSPACE_SHELL_WEB;s->workspace=ui_workspace_create(&workspace);
         if(!s->workspace){destroy_chrome(s);return -1;}
-        if(ui_capability_workspace_input_bind(s->workspace,s->view)!=UI_STATUS_OK){destroy_chrome(s);return -1;}ai_panel_initialize(s);SetTimer(hwnd,0x503,20,NULL);layout(s);return 0;}
+        if(ui_capability_workspace_input_bind(s->workspace,s->view)!=UI_STATUS_OK){destroy_chrome(s);return -1;}
+        if(!s->app_window)ai_panel_initialize(s);
+        SetTimer(hwnd,0x503,20,NULL);
+        layout(s);return 0;}
     case WM_SIZE:layout(s);return 0;
     case WM_DPICHANGED:{RECT *rect=(RECT *)lp;s->dpi=LOWORD(wp);close_popup(s);
         SetWindowPos(hwnd,NULL,rect->left,rect->top,rect->right-rect->left,rect->bottom-rect->top,SWP_NOZORDER|SWP_NOACTIVATE);layout(s);return 0;}
@@ -1015,8 +1019,10 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,PWSTR command,int show
     ACCEL keys[]={{FVIRTKEY|FCONTROL|FSHIFT,'O',ID_OPEN},{FVIRTKEY|FCONTROL,'W',ID_CLOSE},
         {FVIRTKEY|FCONTROL,VK_TAB,ID_NEXT},{FVIRTKEY|FCONTROL|FSHIFT,VK_TAB,ID_PREVIOUS}};HACCEL accelerators;
     (void)previous;(void)command;if(ui_framework_initialize()!=UI_STATUS_OK)return 1;if(FAILED(CoInitializeEx(NULL,COINIT_APARTMENTTHREADED)))return 1;memset(&state,0,sizeof(state));
-    hwnd=create_host(&state,instance);if(!hwnd){CoUninitialize();return 1;}ShowWindow(hwnd,show);UpdateWindow(hwnd);
-    args=CommandLineToArgvW(GetCommandLineW(),&count);if(args){open_arguments(&state,count,args);LocalFree(args);}
+    args=CommandLineToArgvW(GetCommandLineW(),&count);if(!args){CoUninitialize();return 1;}
+    state.app_window=count>1&&!wcscmp(args[1],L"--app-window");
+    hwnd=create_host(&state,instance);if(!hwnd){LocalFree(args);CoUninitialize();return 1;}ShowWindow(hwnd,show);UpdateWindow(hwnd);
+    open_arguments(&state,count,args);LocalFree(args);
     accelerators=CreateAcceleratorTableW(keys,(int)(sizeof(keys)/sizeof(keys[0])));
     while(GetMessageW(&message,NULL,0,0)>0){if(!TranslateAcceleratorW(hwnd,accelerators,&message)&&!host_menu_key(&state,&message)){TranslateMessage(&message);DispatchMessageW(&message);}}
     DestroyAcceleratorTable(accelerators);CoUninitialize();return (int)message.wParam;

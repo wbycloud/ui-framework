@@ -74,8 +74,8 @@ static void test_close_contract(host_window_t *h,const wchar_t *directory,const 
  swprintf(package,1024,L"%s\\fixture.uapp",directory);m=to_utf8(manifest);d=to_utf8(stage);p=to_utf8(package);CHECK(ui_package_pack(m,d,p,error,sizeof(error))==UI_STATUS_OK);free(m);free(d);free(p);
  {size_t before=h->recent_count;SetEnvironmentVariableW(L"UI_FIXTURE_FAIL_MOUNT",L"1");open_path(h,package);pump();CHECK(!ui_workspace_count(h->workspace)&&h->recent_count==before);close_popup(h);SetEnvironmentVariableW(L"UI_FIXTURE_FAIL_MOUNT",NULL);}
  open_path(h,package);pump();id=ui_workspace_active(h->workspace);CHECK(id&&get_instance(h,id,&info));
- {wchar_t *args[]={L"framework_host.exe",L"--view",L"settings",package};char title[32];size_t required;
-  open_arguments(h,4,args);pump();uint64_t settings=ui_workspace_active(h->workspace);
+ {wchar_t *args[]={L"framework_host.exe",L"--app-window",L"--view",L"settings",package};char title[32];size_t required;
+  open_arguments(h,h->app_window?5:4,h->app_window?args:args+1);pump();uint64_t settings=ui_workspace_active(h->workspace);
   CHECK(settings!=id && ui_workspace_count(h->workspace)==2);
   CHECK(ui_workspace_get_instance_title(h->workspace,settings,title,sizeof(title),&required)==UI_STATUS_OK && !strcmp(title,"Settings"));
   action(h,"close",settings);CHECK(ui_workspace_active(h->workspace)==id);}
@@ -89,8 +89,14 @@ static void test_close_contract(host_window_t *h,const wchar_t *directory,const 
 
 int wmain(int argc,wchar_t **argv){
  host_window_t h={0};HWND root;uint64_t first,second;ui_app_instance_info_t a={0},b={0};ui_rect_t rect={0};POINT origin={0,0};RECT frame;ui_language_info_t system={0},chrome={0};
- wchar_t temporary[MAX_PATH],history[MAX_PATH];if(argc<4)return 2;CHECK(GetTempPathW(MAX_PATH,temporary)!=0);CHECK(GetTempFileNameW(temporary,L"ubh",0,history)!=0);DeleteFileW(history);CHECK(CreateDirectoryW(history,NULL));swprintf(h.recent_file,4096,L"%s\\recent.bin",history);CHECK(ui_framework_initialize()==UI_STATUS_OK);root=create_host(&h,GetModuleHandleW(NULL));CHECK(root!=NULL);if(!root)return 1;
- if(!wcscmp(argv[1],L"--named-views")){
+ wchar_t temporary[MAX_PATH],history[MAX_PATH];if(argc<4)return 2;CHECK(GetTempPathW(MAX_PATH,temporary)!=0);CHECK(GetTempFileNameW(temporary,L"ubh",0,history)!=0);DeleteFileW(history);CHECK(CreateDirectoryW(history,NULL));swprintf(h.recent_file,4096,L"%s\\recent.bin",history);h.app_window=!wcscmp(argv[1],L"--app-window");
+ if(h.app_window){wchar_t db[MAX_PATH];swprintf(db,MAX_PATH,L"%ls\\unused.sqlite",history);CHECK(SetEnvironmentVariableW(L"UI_AI_DB_PATH",db));}
+ CHECK(ui_framework_initialize()==UI_STATUS_OK);root=create_host(&h,GetModuleHandleW(NULL));CHECK(root!=NULL);if(!root)return 1;
+ if(h.app_window){
+  ui_element_presentation_t toggle={0};toggle.size=sizeof(toggle);pump();
+  CHECK(!h.ai&&!h.ai_database_path && ui_web_view_get_presentation(h.view,"assistant-toggle",&toggle)==UI_STATUS_OK&&!toggle.visible);
+ }
+ if(h.app_window||!wcscmp(argv[1],L"--named-views")){
   key_host=&h;ShowWindow(root,SW_SHOWNOACTIVATE);test_close_contract(&h,history,argv[3]);
   CHECK(DeleteFileW(h.recent_file));CHECK(RemoveDirectoryW(history));
   printf("Production host page: default + --view settings, close and reclaim: %d failures\n",failures);

@@ -738,6 +738,8 @@ if(UI_BUILD_TESTS)
                 add_dependencies(ui_host_named_views_test ui_lifecycle_fixture)
                 add_test(NAME ui_host_named_views COMMAND ui_host_named_views_test --named-views --fixture "$<TARGET_FILE:ui_lifecycle_fixture>")
                 set_tests_properties(ui_host_named_views PROPERTIES TIMEOUT 45 RUN_SERIAL TRUE)
+                add_test(NAME ui_host_app_window COMMAND ui_host_named_views_test --app-window --fixture "$<TARGET_FILE:ui_lifecycle_fixture>")
+                set_tests_properties(ui_host_app_window PROPERTIES TIMEOUT 45 RUN_SERIAL TRUE)
                 add_executable(ui_web_host_frontend_test tests/web_host_frontend.c
                     "${CMAKE_CURRENT_BINARY_DIR}/generated/host-diagnostics.rc")
                 target_include_directories(ui_web_host_frontend_test PRIVATE src examples/framework_host "${CMAKE_CURRENT_BINARY_DIR}/generated")
