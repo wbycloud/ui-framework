@@ -9,6 +9,7 @@ typedef struct fixture_state {
     ui_app_context_t context;
     ui_surface_t *surface;
     HWND window, edit;
+    int settings_at_create;
     int count, active, cancels, callback_mode;
     ui_app_close_decision_t close_mode;
     char snapshot[256];
@@ -22,7 +23,7 @@ static const char *const commands[] = {
     "fixture.add", "eda.add_block", "fixture.delayed", "fixture.close_refuse",
     "fixture.close_wait", "fixture.close_allow", "fixture.shutdown_fail",
     "fixture.shutdown_ok", "fixture.destructive", "fixture.close_self",
-    "fixture.arm_frame", "fixture.arm_input", "fixture.arm_external"
+    "fixture.open_settings", "fixture.arm_frame", "fixture.arm_input", "fixture.arm_external"
 };
 
 static const char *state_snapshot(void *data)
@@ -47,6 +48,12 @@ static void execute(ui_host_t *host, uint64_t request, const char *command,
     fixture_state_t *s = data;
     (void)json; (void)source;
     if (!strcmp(command, "fixture.delayed")) return;
+    if (!strcmp(command,"fixture.open_settings")) {
+        uint64_t id=99;
+        int deferred=ui_app_open_view(&s->context,"settings",&id)==UI_STATUS_CANCELLED && id==0 &&
+                     PostMessageW(s->window,WM_APP+102,0,0);
+        ui_host_reply(host,request,deferred,"{}");return;
+    }
     if (!strcmp(command, "fixture.close_self")) {
         (void)ui_workspace_close(s->context.workspace, s->context.instance_id, UI_APP_CLOSE_TAB);
         ui_workspace_poll(s->context.workspace);
@@ -104,6 +111,12 @@ static LRESULT CALLBACK fixture_proc(HWND hwnd, UINT message, WPARAM wp, LPARAM 
         s = (fixture_state_t *)((CREATESTRUCTW *)lp)->lpCreateParams;
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)s);
     }
+    if (message==WM_APP+102 && s) {
+        uint64_t id=0;
+        return ui_app_open_view(&s->context,"settings",&id)==UI_STATUS_OK?(LRESULT)id:0;
+    }
+    if (message==WM_APP+103 && s)
+        return s->settings_at_create==(int)wp && !strcmp(s->context.view,wp?"settings":"") && !strcmp(s->context.package_path,(const char *)lp);
     guarded = s != NULL;
     if (guarded) {
         callback_context = s->context;
@@ -132,6 +145,8 @@ static ui_status_t UI_APP_CALL create(const ui_app_context_t *context,
     wchar_t setting[2];
     if (s == NULL) return UI_STATUS_OUT_OF_MEMORY;
     *state = s; s->context = *context; ++instance_count;
+    if (!context->view || !context->package_path) return UI_STATUS_VALIDATION_FAILED;
+    s->settings_at_create=*context->view ? (!strcmp(context->view,"settings")?1:-1) : 0;
     if (GetEnvironmentVariableW(L"UI_FIXTURE_FAIL_CREATE", setting, 2))
         return UI_STATUS_PLATFORM_ERROR;
     memset(&command, 0, sizeof(command));
@@ -181,6 +196,7 @@ static ui_status_t UI_APP_CALL mount(void *state, const ui_app_context_t *contex
     size_t size, i;
     wchar_t setting[2];
     s->context = *context;
+    if(s->settings_at_create==1 && ui_workspace_set_instance_title(context->workspace,context->instance_id,"Settings")!=UI_STATUS_OK)return UI_STATUS_PLATFORM_ERROR;
     memset(&command, 0, sizeof(command)); command.size = sizeof(command);
     command.permission = UI_ASSISTANT_PERMISSION_EDIT;
     command.params_schema_json = "{}"; command.validate = validate;

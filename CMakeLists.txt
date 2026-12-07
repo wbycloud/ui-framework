@@ -710,11 +710,14 @@ if(UI_BUILD_TESTS)
                 "${CMAKE_CURRENT_BINARY_DIR}/minimal_eda.uapp" "$<TARGET_FILE:ui_lifecycle_fixture>"
                 ${workspace_cpp_argument})
             set_tests_properties(ui_workspace_integration PROPERTIES TIMEOUT 45)
+            add_test(NAME ui_workspace_named_views COMMAND ui_workspace_integration_test
+                --named-views "$<TARGET_FILE:ui_lifecycle_fixture>")
+            set_tests_properties(ui_workspace_named_views PROPERTIES TIMEOUT 45 RUN_SERIAL TRUE)
             # Current host behavior is validated with current SDK fixtures.
             if(TARGET framework_host)
                 add_executable(ui_browser_host_test tests/browser_host.c "${CMAKE_CURRENT_BINARY_DIR}/generated/host-diagnostics.rc")
                 target_include_directories(ui_browser_host_test PRIVATE src examples/framework_host "${CMAKE_CURRENT_BINARY_DIR}/generated")
-                target_link_libraries(ui_browser_host_test PRIVATE ui_framework_shared comdlg32 shell32 dwmapi)
+                target_link_libraries(ui_browser_host_test PRIVATE ui_framework_shared ui_example_json_mt comdlg32 shell32 dwmapi)
                 target_compile_definitions(ui_browser_host_test PRIVATE _CRT_SECURE_NO_WARNINGS)
                 add_dependencies(ui_browser_host_test minimal_eda_package web_counter_package ui_lifecycle_fixture)
                 if(MSVC)
@@ -724,6 +727,17 @@ if(UI_BUILD_TESTS)
                 add_test(NAME ui_browser_host COMMAND ui_browser_host_test
                     "${CMAKE_CURRENT_BINARY_DIR}/web_counter.uapp" "${CMAKE_CURRENT_BINARY_DIR}/minimal_eda.uapp" "$<TARGET_FILE:ui_lifecycle_fixture>")
                 set_tests_properties(ui_browser_host PROPERTIES TIMEOUT 60)
+                # Exercise the shipped page and argument parser with test-owned recent history.
+                add_executable(ui_host_named_views_test tests/browser_host.c "${CMAKE_CURRENT_BINARY_DIR}/generated/host.rc")
+                target_include_directories(ui_host_named_views_test PRIVATE src examples/framework_host "${CMAKE_CURRENT_BINARY_DIR}/generated")
+                target_link_libraries(ui_host_named_views_test PRIVATE ui_framework_shared ui_example_json_mt comdlg32 shell32 dwmapi)
+                target_compile_definitions(ui_host_named_views_test PRIVATE _CRT_SECURE_NO_WARNINGS)
+                if(MSVC)
+                    set_property(TARGET ui_host_named_views_test PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+                endif()
+                add_dependencies(ui_host_named_views_test ui_lifecycle_fixture)
+                add_test(NAME ui_host_named_views COMMAND ui_host_named_views_test --named-views --fixture "$<TARGET_FILE:ui_lifecycle_fixture>")
+                set_tests_properties(ui_host_named_views PROPERTIES TIMEOUT 45 RUN_SERIAL TRUE)
                 add_executable(ui_web_host_frontend_test tests/web_host_frontend.c
                     "${CMAKE_CURRENT_BINARY_DIR}/generated/host-diagnostics.rc")
                 target_include_directories(ui_web_host_frontend_test PRIVATE src examples/framework_host "${CMAKE_CURRENT_BINARY_DIR}/generated")

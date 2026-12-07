@@ -16,7 +16,9 @@
 typedef struct app_module app_module_t;
 typedef struct app_instance app_instance_t;
 typedef struct posted_message posted_message_t;
+char *ui_package_absolute_utf8_path(const char *path);
 struct app_module {
+    char *package_path;
     ui_package_t *package;
     const ui_package_metadata_t *meta;
     HMODULE dll;
@@ -401,13 +403,15 @@ static void unmount_instance(app_instance_t *p)
     leave_callback(w);
 }
 static ui_status_t create_instance(ui_workspace_t *w, app_module_t *m,
-                                  app_instance_t **out)
+                                  const char *view, app_instance_t **out)
 {
-    app_instance_t *p = (app_instance_t *)calloc(1, sizeof(*p));
+    app_instance_t *p = (app_instance_t *)calloc(1, sizeof(*p) + strlen(view) + 1);
     ui_host_config_t host; ui_native_shell_config_t shell;
     ui_assistant_config_t assistant; ui_status_t status;
     if (p == NULL) return UI_STATUS_OUT_OF_MEMORY;
     p->workspace = w; p->module = m;
+    p->context.view = strcpy((char *)(p + 1), view);
+    p->context.package_path = m->package_path;
     p->context.size = sizeof(p->context);
     p->context.abi_version = UI_APPLICATION_ABI_VERSION;
     p->context.workspace = w;
@@ -516,13 +520,26 @@ ui_workspace_t *ui_workspace_create(const ui_workspace_config_t *config)
     }
     return w;
 }
-ui_status_t ui_workspace_open(ui_workspace_t *w, const char *path, uint64_t *id)
+static ui_status_t open_loaded_view(ui_workspace_t *w, app_module_t *m, const char *view, uint64_t *id)
+{
+    app_instance_t *p; ui_status_t status;
+    if (m->cleanup_failed) return error_text(w, UI_STATUS_PLATFORM_ERROR, "Module cleanup failed; restart the host before reopening this application");
+    if (!m->meta->multiple_instances) {
+        for (p = w->instances; p; p = p->next) if (p->module == m) {
+            if (p->closing) return error_text(w, UI_STATUS_CANCELLED, "Application is still closing");
+            if (strcmp(p->context.view,view)) return error_text(w, UI_STATUS_ALREADY_EXISTS, "A different view of this single-instance application is open");
+            *id = p->context.instance_id; return ui_workspace_activate(w,*id);
+        }
+    }
+    status = create_instance(w, m, view, &p);
+    if (status != UI_STATUS_OK) { wake(w); return status; }
+    *id = p->context.instance_id;
+    return ui_workspace_activate(w,*id);
+}
+static ui_status_t open_archive_view(ui_workspace_t *w,const char *path,const char *view,uint64_t *id)
 {
     ui_package_t *package = NULL; const ui_package_metadata_t *meta;
-    app_module_t *m; app_instance_t *p; ui_status_t status;
-    if (!w || !path || !id) return UI_STATUS_INVALID_ARGUMENT;
-    if (w->depth || w->polling) return error_text(w, UI_STATUS_CANCELLED, "Defer application opening until the current callback returns");
-    *id = 0; w->error[0] = 0;
+    app_module_t *m; ui_status_t status;
     status = ui_package_open(path, &package, w->error, sizeof(w->error));
     if (status != UI_STATUS_OK) return status;
     meta = ui_package_get_metadata(package);
@@ -540,29 +557,58 @@ ui_status_t ui_workspace_open(ui_workspace_t *w, const char *path, uint64_t *id)
             return error_text(w, UI_STATUS_ALREADY_EXISTS, "Another version of this application is already loaded");
         }
         ui_package_destroy(package);
-        if (m->cleanup_failed) return error_text(w, UI_STATUS_PLATFORM_ERROR, "Module cleanup failed; restart the host before reopening this application");
-        if (!m->meta->multiple_instances) {
-            for (p = w->instances; p; p = p->next) if (p->module == m) {
-                if (p->closing) return error_text(w, UI_STATUS_CANCELLED, "Application is still closing");
-                *id = p->context.instance_id; return ui_workspace_activate(w, *id);
-            }
-        }
     } else {
         m = (app_module_t *)calloc(1, sizeof(*m));
         if (!m) { ui_package_destroy(package); return UI_STATUS_OUT_OF_MEMORY; }
+        m->package_path = copy_text(path);
+        if (!m->package_path) { ui_package_destroy(package); free(m); return UI_STATUS_OUT_OF_MEMORY; }
         m->package = package; m->meta = meta;
         status = extract_module(w, m);
         if (status != UI_STATUS_OK) {
             if (m->dll) FreeLibrary(m->dll);
             if (m->directory[0]) (void)remove_directory(m->directory);
-            ui_package_destroy(package); free(m); return status;
+            ui_package_destroy(package); free(m->package_path); free(m); return status;
         }
         m->next = w->modules; w->modules = m;
     }
-    status = create_instance(w, m, &p);
-    if (status != UI_STATUS_OK) { wake(w); return status; }
-    *id = p->context.instance_id;
-    return ui_workspace_activate(w, *id);
+    return open_loaded_view(w,m,view,id);
+}
+static ui_status_t check_open_view(ui_workspace_t *w,const char *view,uint64_t *id)
+{
+    if (!id) return UI_STATUS_INVALID_ARGUMENT;
+    *id=0;
+    if (!w || w->thread_id!=GetCurrentThreadId()) return UI_STATUS_INVALID_ARGUMENT;
+    if (w->depth || w->polling) return error_text(w,UI_STATUS_CANCELLED,"Defer application opening until the current callback returns");
+    for (app_instance_t *p=w->instances;p;p=p->next)
+        if (p->context.host->dispatch_depth) return error_text(w,UI_STATUS_CANCELLED,"Defer application opening until dispatch returns");
+    if (view && !MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,view,-1,NULL,0))
+        return error_text(w,UI_STATUS_INVALID_ARGUMENT,"Invalid UTF-8 view name");
+    w->error[0]=0;
+    return UI_STATUS_OK;
+}
+ui_status_t ui_workspace_open_view(ui_workspace_t *w,const char *path,const char *view,uint64_t *id)
+{
+    ui_status_t status=check_open_view(w,view,id);
+    if (status!=UI_STATUS_OK) return status;
+    if (!path || !*path) return UI_STATUS_INVALID_ARGUMENT;
+    char *absolute=ui_package_absolute_utf8_path(path);
+    if (!absolute) return error_text(w,UI_STATUS_INVALID_ARGUMENT,"Cannot resolve application archive path");
+    status=open_archive_view(w,absolute,view?view:"",id);
+    free(absolute);return status;
+}
+ui_status_t ui_workspace_open(ui_workspace_t *w,const char *path,uint64_t *id)
+{
+    return ui_workspace_open_view(w,path,NULL,id);
+}
+ui_status_t ui_app_open_view(const ui_app_context_t *context,const char *view,uint64_t *id)
+{
+    ui_workspace_t *w=context && context->size>=offsetof(ui_app_context_t,view)?context->workspace:NULL;
+    ui_status_t status=check_open_view(w,view,id);
+    if (status!=UI_STATUS_OK) return status;
+    app_instance_t *p=find_instance(w,context->instance_id);
+    if (!p || p->context.host!=context->host) return UI_STATUS_NOT_FOUND;
+    if (p->closing) return UI_STATUS_CANCELLED;
+    return open_loaded_view(w,p->module,view?view:"",id);
 }
 ui_status_t ui_workspace_activate(ui_workspace_t *w, uint64_t id)
 {
@@ -763,7 +809,7 @@ static ui_status_t enqueue_component(ui_workspace_t *w,posted_message_t *p)
 ui_status_t ui_app_set_data_callback(const ui_app_context_t *context,ui_app_data_fn callback,void *user)
 {
     app_instance_t *p;ui_workspace_t *w;
-    if(!context||context->size<sizeof(*context)||!(w=context->workspace)||w->thread_id!=GetCurrentThreadId())return UI_STATUS_INVALID_ARGUMENT;
+    if(!context||context->size<offsetof(ui_app_context_t,view)||!(w=context->workspace)||w->thread_id!=GetCurrentThreadId())return UI_STATUS_INVALID_ARGUMENT;
     p=find_instance(w,context->instance_id);if(!p)return UI_STATUS_NOT_FOUND;
     if(p->context.host!=context->host)return UI_STATUS_INVALID_ARGUMENT;
     p->data_callback=callback;p->data_user=user;return UI_STATUS_OK;
@@ -771,7 +817,7 @@ ui_status_t ui_app_set_data_callback(const ui_app_context_t *context,ui_app_data
 ui_status_t ui_app_set_poll_callback(const ui_app_context_t *context,ui_app_poll_fn callback,void *user)
 {
     app_instance_t *p;ui_workspace_t *w;
-    if(!context||context->size<sizeof(*context)||!(w=context->workspace)||w->thread_id!=GetCurrentThreadId())return UI_STATUS_INVALID_ARGUMENT;
+    if(!context||context->size<offsetof(ui_app_context_t,view)||!(w=context->workspace)||w->thread_id!=GetCurrentThreadId())return UI_STATUS_INVALID_ARGUMENT;
     p=find_instance(w,context->instance_id);if(!p)return UI_STATUS_NOT_FOUND;
     if(p->context.host!=context->host)return UI_STATUS_INVALID_ARGUMENT;
     p->poll_callback=callback;p->poll_user=user;return UI_STATUS_OK;
@@ -919,7 +965,7 @@ static void workspace_poll_impl(ui_workspace_t *w,uint32_t budget_count)
             m->cleanup_failed = 1; (void)windows_error(w, "DLL unloaded but temporary application files could not be removed");
             module_link = &m->next; continue;
         }
-        *module_link = m->next; ui_package_destroy(m->package); free(m);
+        *module_link = m->next; ui_package_destroy(m->package); free(m->package_path); free(m);
     }
     w->polling = 0;
     if (did_change) changed(w);

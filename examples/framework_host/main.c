@@ -688,11 +688,26 @@ static int on_confirm(uint64_t id,const char *command,const char *params,ui_assi
     answer=s->confirm_answer>0;s->confirm_waiting=0;EnableWindow(s->hwnd,TRUE);close_popup(s);SetActiveWindow(s->hwnd);
     if(quit)PostQuitMessage((int)message.wParam);return answer;
 }
-static void open_path(host_window_t *s,const wchar_t *path)
+static void open_path_view(host_window_t *s,const wchar_t *path,const char *view)
 {
     char *utf8=to_utf8(path);uint64_t id=0;ui_status_t status;if(!utf8)return;
-    status=ui_workspace_open(s->workspace,utf8,&id);free(utf8);
+    status=ui_workspace_open_view(s->workspace,utf8,view,&id);free(utf8);
     if(status!=UI_STATUS_OK)show_error(s,ui_workspace_last_error(s->workspace));else{close_popup(s);recent_record(s,path);schedule_refresh(s);}
+}
+static void open_path(host_window_t *s,const wchar_t *path)
+{
+    open_path_view(s,path,NULL);
+}
+static void open_arguments(host_window_t *s,int count,wchar_t **args)
+{
+    for(int i=1;i<count;++i){
+        if(!wcscmp(args[i],L"--view")){
+            if(i+2>=count){show_error(s,"Expected --view NAME PACKAGE");break;}
+            char *view=to_utf8(args[i+1]);
+            if(view){open_path_view(s,args[i+2],view);free(view);}
+            i+=2;
+        }else open_path(s,args[i]);
+    }
 }
 static void open_builtin_browser(host_window_t *s)
 {
@@ -996,12 +1011,12 @@ static int host_menu_key(host_window_t *state,const MSG *message)
 #ifndef UI_HOST_TEST
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE previous,PWSTR command,int show)
 {
-    host_window_t state;HWND hwnd;MSG message={0};int count,i;wchar_t **args;
+    host_window_t state;HWND hwnd;MSG message={0};int count;wchar_t **args;
     ACCEL keys[]={{FVIRTKEY|FCONTROL|FSHIFT,'O',ID_OPEN},{FVIRTKEY|FCONTROL,'W',ID_CLOSE},
         {FVIRTKEY|FCONTROL,VK_TAB,ID_NEXT},{FVIRTKEY|FCONTROL|FSHIFT,VK_TAB,ID_PREVIOUS}};HACCEL accelerators;
     (void)previous;(void)command;if(ui_framework_initialize()!=UI_STATUS_OK)return 1;if(FAILED(CoInitializeEx(NULL,COINIT_APARTMENTTHREADED)))return 1;memset(&state,0,sizeof(state));
     hwnd=create_host(&state,instance);if(!hwnd){CoUninitialize();return 1;}ShowWindow(hwnd,show);UpdateWindow(hwnd);
-    args=CommandLineToArgvW(GetCommandLineW(),&count);if(args){for(i=1;i<count;++i)open_path(&state,args[i]);LocalFree(args);}
+    args=CommandLineToArgvW(GetCommandLineW(),&count);if(args){open_arguments(&state,count,args);LocalFree(args);}
     accelerators=CreateAcceleratorTableW(keys,(int)(sizeof(keys)/sizeof(keys[0])));
     while(GetMessageW(&message,NULL,0,0)>0){if(!TranslateAcceleratorW(hwnd,accelerators,&message)&&!host_menu_key(&state,&message)){TranslateMessage(&message);DispatchMessageW(&message);}}
     DestroyAcceleratorTable(accelerators);CoUninitialize();return (int)message.wParam;

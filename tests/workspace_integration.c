@@ -321,6 +321,38 @@ int wmain(int argc, wchar_t **argv)
         !pack(&stage, 1, "org.ui.lifecycle.single", "1.0.0", 0) ||
         !pack(&stage, 2, "org.ui.lifecycle", "2.0.0", 1)) {
         check(0, "create valid multi/single/version-conflict packages"); goto cleanup; }
+    {
+        uint64_t doc=0,settings=0;ui_app_instance_info_t inf={0};
+        check(open_app(w,stage.paths[0],&doc) && get_info(w,doc,&inf),"open default view");
+        wchar_t named_dll[MAX_PATH]={0};
+        HWND child=doc?descendant(inf.native_container,L"UiFrameworkLifecycleFixtureV1"):NULL;
+        check(child && SendMessageW(child,WM_APP+103,0,(LPARAM)stage.paths[0]),"create received default view and actual archive");
+        check(child && module_path(child,named_dll),"capture actual loaded module");
+        char name[]="settings";
+        check(ui_workspace_open_view(w,stage.paths[0],name,&settings)==UI_STATUS_OK && settings!=doc,"host opens named view");
+        name[0]='X';
+        check(get_info(w,settings,&inf) && SendMessageW(descendant(inf.native_container,L"UiFrameworkLifecycleFixtureV1"),
+              WM_APP+103,1,(LPARAM)stage.paths[0]),"named instance uses same archive");
+        check(ui_workspace_close(w,settings,UI_APP_CLOSE_TAB)==UI_STATUS_OK,"close named view");ui_workspace_poll(w);
+        wchar_t moved[MAX_PATH];swprintf(moved,MAX_PATH,L"%ls\\hidden.uapp",stage.root);
+        if (MoveFileW(stage.packages[0],moved)) {
+            check(invoke(w,doc,"fixture.open_settings",&request) && o.result_success,"callback defers open");
+            MSG msg;
+            check(PeekMessageW(&msg,child,WM_APP+102,WM_APP+102,PM_REMOVE) &&
+                  (settings=(uint64_t)DispatchMessageW(&msg))!=0,"app opens named view after callback without reopening archive");
+            check(get_info(w,settings,&inf) && SendMessageW(descendant(inf.native_container,L"UiFrameworkLifecycleFixtureV1"),
+                  WM_APP+103,1,(LPARAM)stage.paths[0]),"app-opened settings reads original module resource and path");
+            check(MoveFileW(moved,stage.packages[0]),"restore test archive");
+        }else check(0,"isolate loaded archive");
+        check(ui_workspace_close_all(w)==UI_STATUS_OK,"close both views");ui_workspace_poll(w);
+        check(ui_workspace_count(w)==0,"all views reclaimed");if(*named_dll)assert_unloaded(named_dll);
+    }
+    if (!wcscmp(argv[1],L"--named-views")) {
+        check(open_app(w,stage.paths[1],&single) && open_app(w,stage.paths[1],&repeated) && single==repeated,"reuse singleton default");
+        check(ui_workspace_open_view(w,stage.paths[1],"settings",&rejected)==UI_STATUS_ALREADY_EXISTS && !rejected,"reject conflicting singleton view");
+        check(ui_workspace_close_all(w)==UI_STATUS_OK,"close singleton");ui_workspace_poll(w);
+        goto cpp_compatibility;
+    }
     if (!open_app(w, eda_path, &eda[0]) || !open_app(w, eda_path, &eda[1])) {
         check(0, "load two real EDA application instances"); goto cleanup; }
     check(eda[0] != eda[1] && ui_workspace_count(w) == 2, "EDA package declares independent multiple instances");
@@ -426,6 +458,8 @@ int wmain(int argc, wchar_t **argv)
     check(open_app(w, stage.paths[1], &single) && open_app(w, stage.paths[1], &repeated) && single == repeated,
         "single-instance reopening activates existing tab");
     check(ui_workspace_count(w) == 5 && ui_workspace_active(w) == single, "single-instance package does not add duplicate tab");
+    check(ui_workspace_open_view(w,stage.paths[1],"settings",&rejected)==UI_STATUS_ALREADY_EXISTS && rejected==0,
+          "single-instance conflict does not activate the wrong view");
     check(ui_workspace_open(w, stage.paths[2], &rejected) == UI_STATUS_ALREADY_EXISTS &&
         ui_workspace_count(w) == 5 && ui_workspace_active(w) == single && rejected == 0,
         "same app ID conflicting version creates no partial tab");
@@ -553,6 +587,7 @@ int wmain(int argc, wchar_t **argv)
             ui_workspace_poll(w); assert_unloaded(fixture_dll);
         }
     }
+cpp_compatibility:
     if (argc == 4) {
         uint64_t cpp[2]; HMODULE cpp_module; wchar_t cpp_path[MAX_PATH];
         check(CopyFileW(argv[3], stage.module, FALSE) &&

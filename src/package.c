@@ -718,7 +718,8 @@ static wchar_t *absolute_wide_path(const char *path)
     count = GetFullPathNameW(wide, 0, NULL, NULL);
     if (!count) { free(wide); return NULL; }
     absolute = (wchar_t *)malloc((size_t)count * sizeof(wchar_t));
-    if (absolute && !GetFullPathNameW(wide, count, absolute, NULL)) {
+    DWORD written = absolute ? GetFullPathNameW(wide, count, absolute, NULL) : 0;
+    if (!written || written >= count) {
         free(absolute); absolute = NULL;
     }
     free(wide);
@@ -742,7 +743,7 @@ done:
     return safe;
 }
 
-static char *absolute_utf8_path(const char *path)
+char *ui_package_absolute_utf8_path(const char *path)
 {
     wchar_t *wide = absolute_wide_path(path);
     char *result = wide ? wide_to_utf8(wide) : NULL;
@@ -792,9 +793,9 @@ UI_API ui_status_t ui_package_pack(const char *manifest_path, const char *source
 #ifdef _WIN32
     /* Resolve each input once: worker activity changing the process CWD must
      * not redirect a later file read or the final output write. */
-    absolute_manifest = absolute_utf8_path(manifest_path);
-    absolute_source = absolute_utf8_path(source);
-    absolute_output = absolute_utf8_path(output);
+    absolute_manifest = ui_package_absolute_utf8_path(manifest_path);
+    absolute_source = ui_package_absolute_utf8_path(source);
+    absolute_output = ui_package_absolute_utf8_path(output);
     if (!absolute_manifest || !absolute_source || !absolute_output) {
         status = package_error(UI_STATUS_INVALID_ARGUMENT, error, capacity, "Cannot resolve package paths as UTF-8 absolute paths.");
         goto done;

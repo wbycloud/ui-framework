@@ -74,6 +74,11 @@ static void test_close_contract(host_window_t *h,const wchar_t *directory,const 
  swprintf(package,1024,L"%s\\fixture.uapp",directory);m=to_utf8(manifest);d=to_utf8(stage);p=to_utf8(package);CHECK(ui_package_pack(m,d,p,error,sizeof(error))==UI_STATUS_OK);free(m);free(d);free(p);
  {size_t before=h->recent_count;SetEnvironmentVariableW(L"UI_FIXTURE_FAIL_MOUNT",L"1");open_path(h,package);pump();CHECK(!ui_workspace_count(h->workspace)&&h->recent_count==before);close_popup(h);SetEnvironmentVariableW(L"UI_FIXTURE_FAIL_MOUNT",NULL);}
  open_path(h,package);pump();id=ui_workspace_active(h->workspace);CHECK(id&&get_instance(h,id,&info));
+ {wchar_t *args[]={L"framework_host.exe",L"--view",L"settings",package};char title[32];size_t required;
+  open_arguments(h,4,args);pump();uint64_t settings=ui_workspace_active(h->workspace);
+  CHECK(settings!=id && ui_workspace_count(h->workspace)==2);
+  CHECK(ui_workspace_get_instance_title(h->workspace,settings,title,sizeof(title),&required)==UI_STATUS_OK && !strcmp(title,"Settings"));
+  action(h,"close",settings);CHECK(ui_workspace_active(h->workspace)==id);}
  CHECK(ui_host_invoke(info.host,"fixture.close_refuse","{}","web.user")!=0);CHECK(click(h->view,"window-close"));pump();CHECK(IsWindow(h->hwnd)&&!h->exiting&&ui_workspace_count(h->workspace)==1);close_popup(h);
  CHECK(ui_host_invoke(info.host,"fixture.close_wait","{}","web.user")!=0);action(h,"close",id);CHECK(IsWindow(h->hwnd)&&get_instance(h,id,&info)&&info.closing);
  {char tab[80];ui_element_presentation_t state={0};snprintf(tab,80,"close-%llu",(unsigned long long)id);state.size=sizeof(state);CHECK(ui_web_view_get_presentation(h->view,tab,&state)==UI_STATUS_OK&&!state.enabled);}
@@ -85,6 +90,12 @@ static void test_close_contract(host_window_t *h,const wchar_t *directory,const 
 int wmain(int argc,wchar_t **argv){
  host_window_t h={0};HWND root;uint64_t first,second;ui_app_instance_info_t a={0},b={0};ui_rect_t rect={0};POINT origin={0,0};RECT frame;ui_language_info_t system={0},chrome={0};
  wchar_t temporary[MAX_PATH],history[MAX_PATH];if(argc<4)return 2;CHECK(GetTempPathW(MAX_PATH,temporary)!=0);CHECK(GetTempFileNameW(temporary,L"ubh",0,history)!=0);DeleteFileW(history);CHECK(CreateDirectoryW(history,NULL));swprintf(h.recent_file,4096,L"%s\\recent.bin",history);CHECK(ui_framework_initialize()==UI_STATUS_OK);root=create_host(&h,GetModuleHandleW(NULL));CHECK(root!=NULL);if(!root)return 1;
+ if(!wcscmp(argv[1],L"--named-views")){
+  key_host=&h;ShowWindow(root,SW_SHOWNOACTIVATE);test_close_contract(&h,history,argv[3]);
+  CHECK(DeleteFileW(h.recent_file));CHECK(RemoveDirectoryW(history));
+  printf("Production host page: default + --view settings, close and reclaim: %d failures\n",failures);
+  return failures!=0;
+ }
  key_host=&h;ShowWindow(root,SW_SHOWNOACTIVATE);MoveWindow(root,30,30,1200,800,TRUE);settle(150);
  CHECK(ui_workspace_count(h.workspace)==0);CHECK(GetMenu(root)==NULL);CHECK(!assistant_visible(&h));
  system.size=chrome.size=sizeof(system);CHECK(ui_host_get_system_language(&system)==UI_STATUS_OK);CHECK(ui_host_get_language(h.chrome_host,&chrome)==UI_STATUS_OK&&chrome.source==system.source&&chrome.system_provider==system.system_provider&&chrome.fallback==system.fallback&&!strcmp(chrome.system_language,system.system_language)&&!strcmp(chrome.language,system.language));

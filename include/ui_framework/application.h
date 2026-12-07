@@ -43,6 +43,11 @@ typedef struct ui_app_context {
     ui_host_t *host;
     ui_native_shell_t *shell; /* NULL during create; valid during mount/unmount. */
     ui_assistant_t *assistant;
+    /* Appended ABI 1 fields. Check size before using with older runtimes.
+       Borrowed UTF-8 through destroy. The default view is the empty string.
+       package_path identifies the archive from which the module was loaded. */
+    const char *view;
+    const char *package_path;
 } ui_app_context_t;
 
 /* Exactly one exported function: ui_app_query_v1. All callbacks run on the UI
@@ -120,6 +125,14 @@ UI_API ui_workspace_t *ui_workspace_create(const ui_workspace_config_t *config);
 UI_API ui_status_t ui_workspace_destroy(ui_workspace_t *workspace);
 UI_API ui_status_t ui_workspace_open(ui_workspace_t *workspace,
     const char *package_path_utf8, uint64_t *instance_id);
+/* UI thread, after the current callback returns. NULL/empty selects the
+   default view. The app interprets the UTF-8 name in create. A single-instance
+   package can reactivate the same view; opening another returns ALREADY_EXISTS.
+   The app form uses the calling instance's loaded module and retained archive. */
+UI_API ui_status_t ui_workspace_open_view(ui_workspace_t *workspace,
+    const char *package_path_utf8, const char *view, uint64_t *instance_id);
+UI_API ui_status_t ui_app_open_view(const ui_app_context_t *context,
+    const char *view, uint64_t *instance_id);
 UI_API ui_status_t ui_workspace_activate(ui_workspace_t *workspace, uint64_t id);
 UI_API ui_status_t ui_workspace_close(ui_workspace_t *workspace, uint64_t id,
     ui_app_close_reason_t reason);
