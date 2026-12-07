@@ -31,7 +31,7 @@ static double lw_segment_distance(double x,double y,double ax,double ay,double b
     return sqrt(dx*dx+dy*dy);
 }
 
-enum lw_form_symbol { LW_TICK,LW_DASH,LW_FOLDER };
+enum lw_form_symbol { LW_TICK,LW_DASH,LW_FOLDER,LW_CHEVRON_DOWN };
 
 static double lw_folder_distance(double u,double v)
 {
@@ -48,15 +48,20 @@ static void lw_form_mark(HDC dc,uint32_t *pixels,int stride,RECT rect,RECT clip,
 {
     RECT bounds,area;
     double scale=min(rect.right-rect.left,rect.bottom-rect.top)/16.0;
+    double radius=mark==LW_FOLDER?.72:mark==LW_CHEVRON_DOWN?1.2:1.0;
     if(scale<=0 || GetClipBox(dc,&bounds)==ERROR || !IntersectRect(&area,&rect,&clip) ||
        !IntersectRect(&area,&area,&bounds))return;
     POINT origin={0,0};GetViewportOrgEx(dc,&origin);GdiFlush();
     for(int y=area.top;y<area.bottom;++y)for(int x=area.left;x<area.right;++x){
         double u=8+(x+.5-(rect.left+rect.right)*.5)/scale;
         double v=8+(y+.5-(rect.top+rect.bottom)*.5)/scale;
-        double distance=mark==LW_FOLDER?lw_folder_distance(u,v):mark==LW_DASH?lw_segment_distance(u,v,4,8,12,8):
-            fmin(lw_segment_distance(u,v,3.5,8,6.5,11),lw_segment_distance(u,v,6.5,11,12.5,4.5));
-        double coverage=((mark==LW_FOLDER?.72:1)-distance)*scale+.5;
+        double distance;
+        if(mark==LW_CHEVRON_DOWN)
+            distance=fmin(lw_segment_distance(u,v,3.2,5.2,8,10.8),lw_segment_distance(u,v,8,10.8,12.8,5.2));
+        else if(mark==LW_FOLDER)distance=lw_folder_distance(u,v);
+        else if(mark==LW_DASH)distance=lw_segment_distance(u,v,4,8,12,8);
+        else distance=fmin(lw_segment_distance(u,v,3.5,8,6.5,11),lw_segment_distance(u,v,6.5,11,12.5,4.5));
+        double coverage=(radius-distance)*scale+.5;
         if(coverage<=0)continue;
         unsigned alpha=(unsigned)(255*fmin(1.0,coverage)+.5);
         if(pixels){
