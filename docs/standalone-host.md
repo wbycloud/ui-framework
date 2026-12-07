@@ -12,6 +12,21 @@
 
 应用菜单继续复用分组、侧向嵌套、悬停切换、窄窗“更多”、分页、Alt/助记键/方向键/Enter/Esc及一次语义命令。切换、关闭、模态和失效取消旧菜单。独立菜单窗口覆盖原生/GL内容，注册ID和命令参数不变。
 
+### 命名视图和独立应用窗口
+
+以同时提供正文和设置视图的 `mdC.uapp` 为例，从发行目录运行：
+
+| 需要的窗口 | PowerShell 命令 |
+| --- | --- |
+| 主宿主打开默认正文，提供助手 | `.\framework_host.exe ".\mdC.uapp"` |
+| 在同一主宿主打开正文和设置两个标签 | `.\framework_host.exe ".\mdC.uapp" --view settings ".\mdC.uapp"` |
+| 另开独立正文窗口 | `.\framework_host.exe --app-window ".\mdC.uapp"` |
+| 另开独立设置窗口 | `.\framework_host.exe --app-window --view settings ".\mdC.uapp"` |
+
+`--app-window` 须放在第一个参数。这个进程跳过 AI 服务及其数据库初始化，可以继承主窗口的 `UI_AI_DB_PATH`。关闭窗口仍经过应用的保存和关闭回调。
+
+应用在 `create` 中从 `context->view` 读取 UTF-8 视图名，默认正文对应空字符串。正文和设置要在同一工作区并存，包清单须声明 `multiple_instances=true`。宿主可调用 `ui_workspace_open_view` 指定视图。应用要从自身已加载的模块打开设置，可在当前回调返回后于 UI 线程调用 `ui_app_open_view(context, "settings", &id)`。[公共 C 接口](../include/ui_framework/application.h)
+
 ## 2. 窗口与助手
 
 标题空白区由Windows处理拖动、双击最大化/还原，边缘和角落由系统缩放。交互控件按实际DOM矩形命中；最大化按钮返回HTMAXBUTTON，轻量子窗口对非客户区命中透明。保留窗口缩放/系统菜单/最小化/最大化样式，通过NCCALCSIZE只移除传统标题区域，普通窗口保留系统左/右/底边缩放框，避免原生内容子窗口遮住外缘命中。最大化客户区使用所在显示器work area，DPI变化重新布局并关闭旧弹窗。标题空白右键及Alt+Space打开Windows系统菜单。
