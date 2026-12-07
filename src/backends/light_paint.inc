@@ -31,7 +31,20 @@ static double lw_segment_distance(double x,double y,double ax,double ay,double b
     return sqrt(dx*dx+dy*dy);
 }
 
-static void lw_form_mark(HDC dc,uint32_t *pixels,int stride,RECT rect,RECT clip,int dash)
+enum lw_form_symbol { LW_TICK,LW_DASH,LW_FOLDER };
+
+static double lw_folder_distance(double u,double v)
+{
+    /* Back panel with raised tab, then the sloping front cover. */
+    static const double path[][2]={{1.5,12.8},{1.5,3.2},{5.7,3.2},{7.3,5.1},
+        {12.8,5.1},{12.8,7.1},{4.2,7.1},{1.5,12.8},{12.2,12.8},{14.8,7.1},{12.8,7.1}};
+    double d=16;
+    for(size_t i=1;i<sizeof(path)/sizeof(path[0]);++i)
+        d=fmin(d,lw_segment_distance(u,v,path[i-1][0],path[i-1][1],path[i][0],path[i][1]));
+    return d;
+}
+
+static void lw_form_mark(HDC dc,uint32_t *pixels,int stride,RECT rect,RECT clip,enum lw_form_symbol mark,unsigned ink)
 {
     RECT bounds,area;
     double scale=min(rect.right-rect.left,rect.bottom-rect.top)/16.0;
@@ -41,15 +54,15 @@ static void lw_form_mark(HDC dc,uint32_t *pixels,int stride,RECT rect,RECT clip,
     for(int y=area.top;y<area.bottom;++y)for(int x=area.left;x<area.right;++x){
         double u=8+(x+.5-(rect.left+rect.right)*.5)/scale;
         double v=8+(y+.5-(rect.top+rect.bottom)*.5)/scale;
-        double distance=dash?lw_segment_distance(u,v,4,8,12,8):
+        double distance=mark==LW_FOLDER?lw_folder_distance(u,v):mark==LW_DASH?lw_segment_distance(u,v,4,8,12,8):
             fmin(lw_segment_distance(u,v,3.5,8,6.5,11),lw_segment_distance(u,v,6.5,11,12.5,4.5));
-        double coverage=(1-distance)*scale+.5;
+        double coverage=((mark==LW_FOLDER?.72:1)-distance)*scale+.5;
         if(coverage<=0)continue;
         unsigned alpha=(unsigned)(255*fmin(1.0,coverage)+.5);
         if(pixels){
             uint32_t *dst=&pixels[(size_t)(y+origin.y)*stride+x+origin.x];
-            *dst=lw_mix_rgb(*dst,0xffffff,alpha);
-        }else SetPixelV(dc,x,y,lw_mix_rgb(GetPixel(dc,x,y),0xffffff,alpha));
+            *dst=lw_mix_rgb(*dst,ink,alpha);
+        }else SetPixelV(dc,x,y,lw_mix_rgb(GetPixel(dc,x,y),lw_rgb(ink),alpha));
     }
 }
 

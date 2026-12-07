@@ -149,7 +149,8 @@ static void lw_text_pointer(lw_view_t *view,int index,int x,int y,int dragging)
 }
 static void lw_text_paint(lw_view_t *view,lw_node_t *n,HDC dc,RECT rect)
 {
-    wchar_t *w=lw_wide(n->value);int start=0,end=0,line=0,sel_a=n->anchor<n->caret?n->anchor:n->caret,sel_b=n->anchor>n->caret?n->anchor:n->caret;
+    const char *display=!*n->value && !*n->composition && n->placeholder?n->placeholder:n->value;
+    wchar_t *w=lw_wide(display);int start=0,end=0,line=0,sel_a=n->anchor<n->caret?n->anchor:n->caret,sel_b=n->anchor>n->caret?n->anchor:n->caret;
     int saved=0;
     int height=lw_line_height(view,n),x=rect.left+lw_pixel(5,view->dpi)-n->text_scroll_x,y=rect.top+lw_pixel(4,view->dpi)-n->text_scroll_y;
     if(n->kind==4){saved=SaveDC(dc);rect=lw_pixel_rect(view,n->viewport);IntersectClipRect(dc,rect.left,rect.top,rect.right,rect.bottom);x=rect.left-n->text_scroll_x;y=rect.top-n->text_scroll_y;}

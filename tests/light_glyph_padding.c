@@ -54,6 +54,59 @@ static int changed_text_widths(ui_web_view_t *view)
  }
  printf("Changed text/font/DPI, fresh node and reload comparisons: %d %s\n",count,ok?"PASS":"FAIL");return ok;
 }
+static int folder_controls(ui_web_view_t *v,int dpi,int dark)
+{
+ char html[2048];
+ const char *fg=dark?"#e49965":"#2475a6",*bg=dark?"#202020":"#ffffff";
+ snprintf(html,sizeof(html),"<style>body{margin:0;background:%s}div{color:%s;font-size:12px}"
+     "button,input{height:26px;width:104px;padding:0;border:0;background:%s}</style>"
+     "<div><button id='pick' onclick='p.value=String(++hits)'><span id='icon' class='ui-folder-open' style='width:16px;height:16px'></span></button>"
+     "<button id='label'>Browse</button><input id='path' style='font-size:13px' placeholder='Folder'></div>"
+     "<script>var hits=0,p=document.getElementById('path'),b=document.getElementById('label');"
+     "ui.onmessage=function(d){if(d.reference){p.value='Folder';b.style.fontSize='12px';b.style.color='%s'}"
+     "else if(d.disable){document.getElementById('pick').disabled=true;}"
+     "else{p.value='';p.placeholder=d.hint||'';}};</script>",bg,fg,bg,fg);
+ if(ui_web_view_resize(v,160,120,dpi)!=UI_STATUS_OK || ui_web_view_load_html(v,html)!=UI_STATUS_OK)return 0;
+ ui_pixel_buffer_t p={0};p.size=sizeof(p);
+ if(ui_web_view_capture_rgba(v,160,120,dpi,&p)!=UI_STATUS_OK)return 0;
+ p.capacity=p.stride*p.height;p.pixels=malloc(p.capacity);
+ unsigned char *first=malloc(p.capacity);
+ int ok=p.pixels && first && ui_web_view_capture_rgba(v,160,120,dpi,&p)==UI_STATUS_OK;
+ ui_rect_t r={0};ok=ok && ui_web_view_get_element_rect(v,"icon",&r)==UI_STATUS_OK;
+ int ink=0,edge=0,paper=0;
+ if(ok){
+  int x0=MulDiv(r.x,dpi,96),y0=MulDiv(r.y,dpi,96),size=MulDiv(16,dpi,96);
+  ok=r.width==16 && r.height==16 && x0>=0 && y0>=0 && x0+size<=p.width && y0+size<=p.height;
+  for(int y=y0;ok && y<y0+size;++y)for(int x=x0;x<x0+size;++x){
+   const unsigned char *s=p.pixels+y*p.stride+4*x;
+   if(s[0]==(dark?0xe4:0x24) && s[1]==(dark?0x99:0x75) && s[2]==(dark?0x65:0xa6))++ink;
+   else if(s[0]==(dark?32:255) && s[0]==s[1] && s[1]==s[2])++paper;
+   else ++edge;
+  }
+  memcpy(first,p.pixels,p.capacity);ok=ok && ink>2 && edge>6 && paper>size*size/3;
+ }
+ ok=ok && ui_web_view_post_json(v,"{\"reference\":true}")==UI_STATUS_OK &&
+    ui_web_view_capture_rgba(v,160,120,dpi,&p)==UI_STATUS_OK && !memcmp(first,p.pixels,p.capacity);
+ ok=ok && ui_web_view_post_json(v,"{}")==UI_STATUS_OK &&
+    ui_web_view_capture_rgba(v,160,120,dpi,&p)==UI_STATUS_OK && memcmp(first,p.pixels,p.capacity)!=0;
+ ok=ok && ui_web_view_post_json(v,"{\"hint\":\"Folder\"}")==UI_STATUS_OK &&
+    ui_web_view_capture_rgba(v,160,120,dpi,&p)==UI_STATUS_OK && !memcmp(first,p.pixels,p.capacity);
+ ui_input_event_t event={0};event.size=sizeof(event);event.kind=UI_INPUT_KEY_DOWN;event.key_code=VK_TAB;
+ ui_element_presentation_t state={0};state.size=sizeof(state);
+ ok=ok && ui_web_view_dispatch_input(v,&event)==UI_STATUS_OK &&
+    ui_web_view_get_presentation(v,"pick",&state)==UI_STATUS_OK && state.focused;
+ event.key_code=VK_RETURN;ok=ok && ui_web_view_dispatch_input(v,&event)==UI_STATUS_OK;
+ event.x=r.x+6;event.y=r.y+6;event.pointer_button=1;
+ for(int disabled=0;disabled<=1;++disabled){
+  if(disabled)ok=ok && ui_web_view_post_json(v,"{\"disable\":true}")==UI_STATUS_OK;
+  event.kind=UI_INPUT_POINTER_DOWN;ok=ok && ui_web_view_dispatch_input(v,&event)==UI_STATUS_OK;
+  event.kind=UI_INPUT_POINTER_UP;ok=ok && ui_web_view_dispatch_input(v,&event)==UI_STATUS_OK;
+  ok=ok && ui_web_view_get_presentation(v,"path",&state)==UI_STATUS_OK && !strcmp(state.text_utf8,"2");
+ }
+ printf("Folder and form dpi=%d dark=%d solid=%d blended=%d clear=%d %s\n",dpi,dark,ink,edge,paper,ok?"PASS":"FAIL");
+ free(first);free(p.pixels);return ok;
+}
+
 int main(void)
 {
  ui_host_config_t hc={0};ui_light_web_config_t bc={0};ui_pixel_buffer_t p={0};unsigned count=0;int left=20,right=-1;
@@ -82,5 +135,6 @@ int main(void)
   ok=ok&&previous_ok;
  }
  ok=changed_text_widths(v)&&ok;
+ for(int dpi=96;dpi<=144;dpi+=48)for(int dark=0;dark<=1;++dark)ok=folder_controls(v,dpi,dark)&&ok;
  ui_web_view_destroy(v);ui_light_web_backend_destroy(b);ui_host_destroy(h);return ok?0:1;
 }

@@ -73,6 +73,7 @@ typedef struct lw_node {
     char onmousedown[LW_ATTR_CAP];
     char oninput[LW_ATTR_CAP];
     char value[LW_TEXT_CAP];
+    char *placeholder;
     lw_style_t style;
     unsigned fade_from;
     ULONGLONG fade_start;
@@ -724,6 +725,10 @@ static ui_status_t lw_collect(lw_view_t *view, lxb_dom_node_t *parent,
         LW_READ_ATTR("onmousedown", node->onmousedown);
         LW_READ_ATTR("oninput", node->oninput);
         LW_READ_ATTR("value", node->value);
+        if(lw_input(node)){
+            char hint[LW_ATTR_CAP];LW_READ_ATTR("placeholder",hint);
+            if(*hint && !(node->placeholder=_strdup(hint)))return UI_STATUS_OUT_OF_MEMORY;
+        }
         BR1_WRITE(view,node,"initialize");
         LW_READ_ATTR("style", node->inline_style);
         LW_READ_ATTR("type", type);
@@ -803,6 +808,7 @@ static int lw_auto_wrap(const lw_node_t *node)
         node->style.height < 0 && node->style.white_space == 3 && node->style.line_height > 0;
 }
 
+static COLORREF lw_rgb(unsigned);
 #include "light_paint.inc"
 
 static unsigned lw_background_at(const lw_node_t *node, ULONGLONG now)
@@ -1230,6 +1236,7 @@ static void lw_release_node(lw_view_t *view, int index)
         next = view->nodes[child].next_sibling; lw_release_node(view,child);
     }
     lw_text_free(node);
+    free(node->placeholder);node->placeholder=NULL;
     if (node->font) DeleteObject(node->font);
     if (view->context) {
         JS_FreeValue(view->context,node->object);
@@ -1252,7 +1259,7 @@ static int lw_event_kind(const char *name)
 }
 
 enum { LW_PROP_ID, LW_PROP_TEXT, LW_PROP_CLASS, LW_PROP_VALUE, LW_PROP_DISABLED,
-       LW_PROP_FIRST, LW_PROP_PARENT, LW_PROP_CHILDREN, LW_PROP_STYLE, LW_PROP_SRC, LW_PROP_READONLY };
+       LW_PROP_FIRST, LW_PROP_PARENT, LW_PROP_CHILDREN, LW_PROP_STYLE, LW_PROP_SRC, LW_PROP_READONLY, LW_PROP_PLACEHOLDER };
 
 static JSValue lw_dom_get(JSContext *ctx, JSValueConst object, int property)
 {
@@ -1268,6 +1275,7 @@ static JSValue lw_dom_get(JSContext *ctx, JSValueConst object, int property)
     case LW_PROP_TEXT: return JS_NewString(ctx,node->text);
     case LW_PROP_CLASS: return JS_NewString(ctx,node->classes);
     case LW_PROP_VALUE: return JS_NewString(ctx,node->value);
+    case LW_PROP_PLACEHOLDER: return JS_NewString(ctx,node->placeholder?node->placeholder:"");
     case LW_PROP_DISABLED: return JS_NewBool(ctx,node->disabled);
     case LW_PROP_READONLY: return JS_NewBool(ctx,node->readonly);
     case LW_PROP_SRC: { char id[32]; sprintf_s(id,sizeof(id),"%llu",(unsigned long long)node->image); return JS_NewString(ctx,id); }
@@ -1297,6 +1305,13 @@ static JSValue lw_dom_set(JSContext *ctx, JSValueConst object, JSValueConst valu
         else node->readonly = JS_ToBool(ctx,value); view->dirty = 1; return JS_UNDEFINED;
     }
     text = JS_ToCString(ctx,value); if (!text) return JS_EXCEPTION;
+    if(property==LW_PROP_PLACEHOLDER){
+        if(strlen(text)>=LW_ATTR_CAP){JS_FreeCString(ctx,text);return JS_ThrowRangeError(ctx,"placeholder exceeds limit");}
+        char *hint=*text?_strdup(text):NULL;
+        if(*text && !hint){JS_FreeCString(ctx,text);return JS_ThrowOutOfMemory(ctx);}
+        JS_FreeCString(ctx,text);free(node->placeholder);node->placeholder=hint;
+        view->dirty=1;return JS_UNDEFINED;
+    }
     if (property == LW_PROP_SRC) { node->image = _strtoui64(text,NULL,10); JS_FreeCString(ctx,text); view->dirty = 1; return JS_UNDEFINED; }
     if ((property == LW_PROP_VALUE && !strcmp(text,node->value)) ||
         (property == LW_PROP_CLASS && !strcmp(text,node->classes)) ||
@@ -1456,7 +1471,7 @@ static JSValue lw_dom_method(JSContext *ctx, JSValueConst object, int argc,
         if (!argc) return JS_ThrowTypeError(ctx,"attribute name required");
         name = JS_ToCString(ctx,argv[0]); if (!name) return JS_EXCEPTION;
         kind = !strcmp(name,"id") ? LW_PROP_ID : !strcmp(name,"class") ? LW_PROP_CLASS :
-            !strcmp(name,"value") ? LW_PROP_VALUE : !strcmp(name,"disabled") ? LW_PROP_DISABLED : !strcmp(name,"src") ? LW_PROP_SRC : !strcmp(name,"readonly") ? LW_PROP_READONLY : -1;
+            !strcmp(name,"value") ? LW_PROP_VALUE : !strcmp(name,"placeholder") ? LW_PROP_PLACEHOLDER : !strcmp(name,"disabled") ? LW_PROP_DISABLED : !strcmp(name,"src") ? LW_PROP_SRC : !strcmp(name,"readonly") ? LW_PROP_READONLY : -1;
         if (kind >= 0) {
             JSValue result;
             if (method == 5) result = lw_dom_get(ctx,object,kind);
@@ -1525,6 +1540,7 @@ static JSValue lw_element(lw_view_t *view, int index)
         element_proto = JS_NewObject(ctx); style_proto = JS_NewObject(ctx);
         lw_js_property(ctx,element_proto,"src",LW_PROP_SRC,lw_dom_get,lw_dom_set);
         lw_js_property(ctx,element_proto,"readOnly",LW_PROP_READONLY,lw_dom_get,lw_dom_set);
+        lw_js_property(ctx,element_proto,"placeholder",LW_PROP_PLACEHOLDER,lw_dom_get,lw_dom_set);
         for (i = 0; i < 8; ++i) lw_js_property(ctx,element_proto,properties[i],i,lw_dom_get,i < 5 ? lw_dom_set : NULL);
         for (i = 0; i < (int)(sizeof(methods)/sizeof(methods[0])); ++i) JS_SetPropertyStr(ctx,element_proto,methods[i],JS_NewCFunctionMagic(ctx,lw_dom_method,methods[i],2,JS_CFUNC_generic_magic,i));
         for (i = 0; i < (int)(sizeof(lw_style_names) / sizeof(lw_style_names[0])); ++i) {
@@ -1956,8 +1972,10 @@ static void lw_paint(lw_view_t *view, HDC dc, RECT client, uint32_t *pixels, int
         }
         if (lw_has_class(node->classes,"check-box")) {
             int dash=lw_has_class(node->classes,"form-dash");
-            if(dash||lw_has_class(node->classes,"form-tick"))lw_form_mark(dc,pixels,stride,rect,clip,dash);
+            if(dash||lw_has_class(node->classes,"form-tick"))lw_form_mark(dc,pixels,stride,rect,clip,dash?LW_DASH:LW_TICK,0xffffff);
         }
+        if(lw_has_class(node->classes,"ui-folder-open"))
+            lw_form_mark(dc,pixels,stride,rect,clip,LW_FOLDER,node->style.color);
         if (lw_input(node)) lw_text_paint(view,node,dc,rect);
         if (node->kind == 5 && node->image) ui_image_draw(view->host,node->image,dc,&rect,node->disabled);
         if (view->restricted && ld_paint_text(view,i,dc)) {}
