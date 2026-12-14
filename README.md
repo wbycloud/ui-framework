@@ -137,6 +137,8 @@ git rev-parse HEAD
 
 ## Web 后端和能力边界
 
+Windows 的 Light 默认使用软件绘制。实验选项 `UI_FRAMEWORK_ENABLE_DIRECTX=ON` 可将部分控件背景色过渡交给 DirectComposition。现有应用无需修改 C 接口。[图形升级方案与构建方式](docs/directx-roadmap.md) · [局部动效实测](docs/validation/directx-light-20261214.md)
+
 默认外壳使用 Lexbor v2.5.0 对应 commit `7fb22cf5664a331d7c24b113489e566767c9c25a` 与 QuickJS-NG commit `2f0aa72a6b09cf69ff06399bcf9f4c083ac1a278`。后端具备受控动态 DOM、基础 flex/absolute 布局、按钮/文本输入、JSON 双向消息与 GDI 绘制；完整支持清单见[开发标准](docs/application-development-standard.md#92-轻量受控后端的实际子集)。它不提供完整浏览器兼容性。
 
 应用需要现代浏览器内容时，可另行启用 `UI_FRAMEWORK_ENABLE_WEBVIEW2=ON`，准备固定 WebView2 SDK `1.0.4129.50` 并部署 Runtime；该开关默认 OFF，不改变独立宿主的轻量 Web 外壳。TypeScript 需要离线编译为 JavaScript，框架不直接执行 `.ts`。

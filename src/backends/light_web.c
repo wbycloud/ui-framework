@@ -20,6 +20,9 @@
 #include <imm.h>
 #include <usp10.h>
 #include "../platform/win32_motion.h"
+#ifdef UI_LIGHT_DIRECTX
+#include "light_dx.h"
+#endif
 
 #define LW_MAX_NODES 1024
 #define LW_EVENTS 15
@@ -151,6 +154,10 @@ typedef struct lw_view {
     BOOL motion_enabled;
     int palette_changed;
     UINT_PTR motion_timer;
+#ifdef UI_LIGHT_DIRECTX
+    lw_dx_t *dx;
+    int dx_enabled,dx_fading;
+#endif
     ULONGLONG layout_time;
     int trace_enabled;
     char trace_phase[64];
@@ -838,6 +845,12 @@ static void lw_motion_stop(lw_view_t *view)
     view->motion_timer=0;
 }
 
+static void lw_motion_start(lw_view_t *view)
+{
+    if (!view->motion_timer && view->hwnd && IsWindowVisible(view->hwnd))
+        view->motion_timer=SetTimer(view->hwnd,0x4c57,USER_TIMER_MINIMUM,NULL);
+}
+
 static RECT lw_pixel_rect(const lw_view_t *view, ui_rect_t rect);
 
 static void lw_compute_style(lw_view_t *view, int index, int *paint_only)
@@ -925,8 +938,7 @@ static void lw_compute_style(lw_view_t *view, int index, int *paint_only)
         node->fade_start = 0;
     else if (old_background != node->style.background) {
         node->fade_from=displayed; node->fade_start=now;
-        if (!view->motion_timer && view->hwnd && IsWindowVisible(view->hwnd))
-            view->motion_timer=SetTimer(view->hwnd,0x4c57,USER_TIMER_MINIMUM,NULL);
+        lw_motion_start(view);
     } else if(node->fade_start && now-node->fade_start >= (unsigned)node->style.transition_ms) node->fade_start=0;
     if (!node->visible) memset(&node->rect,0,sizeof(node->rect));
     if (!node->font || node->font_size != node->style.font_size ||
@@ -2003,10 +2015,9 @@ static void lw_hover(lw_view_t *view,int hit)
     while(m)(void)lw_event(view,lw_uid_index(view,after[--m]),5,0);
 }
 
-static void lw_paint(lw_view_t *view, HDC dc, RECT client, uint32_t *pixels, int stride)
+static void lw_paint(lw_view_t *view, HDC dc, RECT client, uint32_t *pixels, int stride, ULONGLONG now)
 {
     int i;
-    ULONGLONG now=ui_motion_ms();
     LARGE_INTEGER start={0},end;
     if(view->trace_enabled){lw_trace(view,0);QueryPerformanceCounter(&start);}
     if(view->restricted)QueryPerformanceCounter(&start);
@@ -2125,6 +2136,10 @@ static void lw_paint(lw_view_t *view, HDC dc, RECT client, uint32_t *pixels, int
         view->trace_area+=(uint64_t)(client.right-client.left)*(uint64_t)(client.bottom-client.top);}
 }
 
+#ifdef UI_LIGHT_DIRECTX
+#include "light_present.inc"
+#endif
+
 static LRESULT lw_wnd_inner(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
 {
     lw_view_t *view = (lw_view_t *)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
@@ -2133,6 +2148,12 @@ static LRESULT lw_wnd_inner(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)view); view->hwnd = hwnd; return TRUE;
     }
     if (view == NULL) return DefWindowProcW(hwnd, message, wp, lp);
+#ifdef UI_LIGHT_DIRECTX
+    if (message==WM_NCDESTROY) {
+        lw_dx_destroy(view->dx);
+        view->dx=NULL;
+    }
+#endif
     if (message==WM_TIMER && view->motion_timer && wp==view->motion_timer) {
         ULONGLONG now=ui_motion_ms();
         int pending=0;
@@ -2213,11 +2234,16 @@ static LRESULT lw_wnd_inner(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
         HDC dc = BeginPaint(hwnd, &ps), memory = CreateCompatibleDC(dc);
         RECT client; HBITMAP bitmap; HGDIOBJ previous; void *pixels=NULL;
         GetClientRect(hwnd,&client);
+        ULONGLONG now=ui_motion_ms();
+#ifdef UI_LIGHT_DIRECTX
+        if (view->dx_enabled && !IsRectEmpty(&ps.rcPaint) && !IsRectEmpty(&client))
+            now=lw_present_fade(view,dc,client,now);
+#endif
         int w=max(1,ps.rcPaint.right-ps.rcPaint.left),h=max(1,ps.rcPaint.bottom-ps.rcPaint.top);
         bitmap = lw_paint_bitmap(dc,w,h,&pixels);
         previous = bitmap && memory ? SelectObject(memory,bitmap) : NULL;
         if (previous) SetViewportOrgEx(memory,-ps.rcPaint.left,-ps.rcPaint.top,NULL);
-        lw_paint(view,previous ? memory : dc,client,previous ? pixels : NULL,w);
+        lw_paint(view,previous ? memory : dc,client,previous ? pixels : NULL,w,now);
         if (previous) {
             BitBlt(dc,ps.rcPaint.left,ps.rcPaint.top,w,h,memory,ps.rcPaint.left,ps.rcPaint.top,SRCCOPY);
             SelectObject(memory,previous);
@@ -2262,6 +2288,11 @@ static ui_status_t lw_create_view(void *user, ui_host_t *host, void **out)
         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
         DEFAULT_PITCH, L"Segoe UI");
     if (backend->parent) {
+#ifdef UI_LIGHT_DIRECTX
+        wchar_t renderer[8];
+        DWORD length=GetEnvironmentVariableW(L"UI_LIGHT_RENDERER",renderer,8);
+        view->dx_enabled=!backend->restricted && (!length || (length<8 && !lstrcmpiW(renderer,L"dx")));
+#endif
         wc.lpfnWndProc = lw_wnd_proc; wc.hInstance = GetModuleHandleW(NULL);
         wc.hCursor = LoadCursorW(NULL, MAKEINTRESOURCEW(32512)); wc.lpszClassName = L"UIFrameworkLightWeb";
         if (!RegisterClassW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
@@ -2696,7 +2727,7 @@ static ui_status_t lw_capture(void *user,void *data,ui_pixel_buffer_t *out)
     dc=CreateCompatibleDC(NULL);if(!dc)return UI_STATUS_PLATFORM_ERROR;
     bitmap=lw_paint_bitmap(dc,(int)width,(int)height,&bits);if(!bitmap){DeleteDC(dc);return UI_STATUS_OUT_OF_MEMORY;}
     old=SelectObject(dc,bitmap);r.left=r.top=0;r.right=(LONG)width;r.bottom=(LONG)height;
-    if(v->dirty)lw_layout(v);lw_paint(v,dc,r,bits,(int)width);GdiFlush();
+    if(v->dirty)lw_layout(v);lw_paint(v,dc,r,bits,(int)width,ui_motion_ms());GdiFlush();
     for(y=0;y<height;++y)for(x=0;x<width;++x){uint8_t *src=(uint8_t *)bits+((size_t)y*(size_t)width+x)*4,*dst=out->pixels+(size_t)y*stride+(size_t)x*4;
         dst[0]=src[2];dst[1]=src[1];dst[2]=src[0];dst[3]=255;}
     SelectObject(dc,old);DeleteObject(bitmap);DeleteDC(dc);return UI_STATUS_OK;

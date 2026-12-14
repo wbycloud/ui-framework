@@ -1,5 +1,7 @@
 # 框架自有界面视觉规范
 
+[Windows 图形升级方案](directx-roadmap.md)说明公共控件、玄枢与应用自绘区域的分工，以及可选的 DirectComposition 动效验证。
+
 适用范围为 Windows x64、SDK 0.10.0-dev、API 10 的独立宿主及公共组件。应用自绘画面、系统对话框和第三方页面可保留自己的风格。[浅深主题实拍、缩放和交互验证](validation/desktop-visual-refresh.md)
 
 ## 窗口与停靠
