@@ -4,6 +4,8 @@
 
 ## 取得同一版工具和运行库
 
+日常开发使用 `main`。如需精确复现 2026-12-14 的源码验证，在下方 `Set-Location ui-framework` 之后、记录版本之前执行 `git checkout --detach 120208ab3dfa3b9393e30eed234521b15f716c5b`。这个值是 Git 提交号。联验记录里的 `1ba7539b` 是本机文件清单摘要前缀，不能用于 Git 检出。
+
 准备 x64 的 MSVC C/C++ 工具、Windows SDK、Git、CMake 3.20+ 和 Ninja。在 **x64 Developer PowerShell** 里执行以下命令。首次获取需要下载框架和两份固定依赖。已有干净检出时可以复用同一提交的依赖目录。
 
 ```powershell
@@ -65,6 +67,12 @@ try {
 ```
 
 新项目请替换[清单](../examples/passage/manifest.ini)中的应用标识、名称、版本与模块文件名，确保包内 DLL 和 `module` 一致。清单保留 `architecture=x64`、`abi_version=1` 和 `framework_api_version=10`。导出 C 入口 `ui_app_query_v1`，在 `create` / `mount` 建立实例、在关闭时释放回调和资源。完整约定见[应用开发标准](application-development-standard.md)。
+
+## 本次离线核对
+
+Windows x64 在独立的 Git 文件导出目录完成默认 Release 构建，使用固定版本的本机 Lexbor 和 QuickJS-NG。仓库外项目按上述命令编译、链接、打包。通过 `ui_general_catalog_example` 分别加载仓库内的计数器、手记、色卡和仓库外的手记，四次都取得目录并正常退出。此项核对使用离屏工作区，未操作用户的主宿主。
+
+首次外部编译缺少 `p4_transactions.inc`，已补入复制清单。首次应用合同测试仍期待旧入口能直接写入，纳入配套的 C2 测试后，公共头、应用合同、命名视图及控件等 16 项通过。另启用 OSMesa 和隔离计量组件，应用授权写入、助手对话、选区、草稿和计价等 18 项通过。两组均为本机定向回归。早期本机候选的[桌面与助手联验](validation/desktop-core-20261214.md)单独记录。
 
 ## 按应用需要接入
 

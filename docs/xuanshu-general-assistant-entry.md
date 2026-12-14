@@ -1,12 +1,16 @@
 # 框架宿主 · 玄枢通用助手
 
+## 2026-12-14 从源码启动
+
+从[默认分支构建](app-quickstart.md)后，运行 `.\build\app\framework_host.exe .\build\app\passage.uapp`。按 Ctrl+Shift+J 展开玄枢。普通应用、只读和可撤销编辑的接入示例见[聊天与应用操作](xuanshu-chat-turns.md)。源码构建不包含用户配置和有效计价承诺，打开应用和查看能力目录无需模型。以下是历史本机记录，不能用于当前计价或授权。
+
 ## 2026-12-03 本地聊天助手入口
 
 从[聊天与应用操作指引](xuanshu-chat-turns.md)打开本轮匹配的画板、表格或 EDA。随包计价依据有效至北京时间 12 月 7 日 08:00。
 
-打开 [框架宿主通用入口](../build/xuanshu-framework-assistant-20261124-a73e50/dist/start.cmd)，点击标题栏的「AI」。工作区可以为空，也可以通过「+」打开应用包。所有应用通过同一宿主侧栏使用助手。
+打开 框架宿主通用入口（本地 `../build/xuanshu-framework-assistant-20261124-a73e50/dist/start.cmd`），点击标题栏的「AI」。工作区可以为空，也可以通过「+」打开应用包。所有应用通过同一宿主侧栏使用助手。
 
-聊天区域显示消息、回复和输入。模型和密钥在独立的「设置」，脱敏诊断在「维护」。需要提供应用数据时点「范围」。发送前在单独的预览中核对完整内容，再执行本次确认。历史发送内容可以在所选任务的「详情」中查看。 [使用说明](../build/xuanshu-framework-assistant-20261124-a73e50/dist/使用说明.md) · [验证记录](validation/xuanshu-daily-release-validation.md#2026-11-24-框架通用聊天)
+聊天区域显示消息、回复和输入。模型和密钥在独立的「设置」，脱敏诊断在「维护」。需要提供应用数据时点「范围」。发送前在单独的预览中核对完整内容，再执行本次确认。历史发送内容可以在所选任务的「详情」中查看。 使用说明（本地 `../build/xuanshu-framework-assistant-20261124-a73e50/dist/使用说明.md`） · [验证记录](validation/xuanshu-daily-release-validation.md#2026-11-24-框架通用聊天)
 
 # 当前入口：匹配快照冻结，日常与真实验证分开
 
@@ -18,7 +22,7 @@ powershell.exe -NoProfile -File ./build/xuanshu-general-layout-20261112-6b37c1/s
 
 该入口创建唯一隔离Profile及会话，默认移除通用计价策略，真实发送保持锁停。实际程序与依赖见[清单](xuanshu-general-assistant-delivery-manifest.md)。不复制旧Key、账户引用或用户库。
 
-新的[具体真实验证包](../build/xuanshu-general-layout-review-20261112-a74e20/authorization-package.md)及其launch-after-approval.ps1为单独准备材料，当前Proposed；新命令只静态解析，未动态运行。不能用日常入口继承UI_AI_ASSISTANT_POLICY后宣称真实保护已启用。只在用户另行批准具体包后，才允许一次匹配生产启动及适用可信确认。当前没有待用户录Key或点击的运行窗口。
+新的具体真实验证包（本地 `../build/xuanshu-general-layout-review-20261112-a74e20/authorization-package.md`）及其launch-after-approval.ps1为单独准备材料，当前Proposed；新命令只静态解析，未动态运行。不能用日常入口继承UI_AI_ASSISTANT_POLICY后宣称真实保护已启用。只在用户另行批准具体包后，才允许一次匹配生产启动及适用可信确认。当前没有待用户录Key或点击的运行窗口。
 
 ## 此前时点原文保留
 

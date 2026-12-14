@@ -1,5 +1,9 @@
 # 当前交接与APP开发参考
 
+## 2026-12-14 外部应用开发入口
+
+新 App 请从 [main 的 API 10 构建步骤](app-quickstart.md)和[可转交的接入指令](application-upgrade-prompt.md)开始。复现本次验证使用源码提交 `120208ab3dfa3b9393e30eed234521b15f716c5b`。正式主宿主共用[聊天和可控的问答引用](xuanshu-chat-turns.md)。[本机联验记录](validation/desktop-core-20261214.md)中的清单摘要只标识本地候选。下文带日期的本机目录和授权均限当时的验证。
+
 ## 2026-12-03 公共助手会话与应用回读
 
 本轮入口为同一正式宿主的画板、表格和 EDA。普通问答按同组已保存的最近一对消息引用，上下文可移除。双表测试覆盖同名澄清、切标签、写入、原对象回读及撤销。正式画板的采用后修改和手工改动后的失效分别验证。SDK 接入示例与生产计价对照见[本地交付指引](xuanshu-chat-turns.md)。
@@ -10,7 +14,7 @@
 
 ## 2026-11-25 共用助手代操作
 
-本地交付 `3be274` 支持已注册 App 在一次授权内按核实版本逐笔代操作。表格覆盖固定值、同任务两种真实源值。EDA 仅新增自身注册，实测从 1 或 2 个补到 3 个及已有 3 个时零写入。Light 和 ASAN 各 12/12，旧入口相称回归 34/34，隔离启动正式宿主加载两款生产包后退出 0。真实模型验证待另行授权。 [SDK 接入](xuanshu-operation-entry.md) · [验证](validation/xuanshu-operation-tasks-validation.md) · [本地入口](../build/xuanshu-app-operations-20261125-3be274/dist/start.cmd)
+本地交付 `3be274` 支持已注册 App 在一次授权内按核实版本逐笔代操作。表格覆盖固定值、同任务两种真实源值。EDA 仅新增自身注册，实测从 1 或 2 个补到 3 个及已有 3 个时零写入。Light 和 ASAN 各 12/12，旧入口相称回归 34/34，隔离启动正式宿主加载两款生产包后退出 0。真实模型验证待另行授权。 [SDK 接入](xuanshu-operation-entry.md) · [验证](validation/xuanshu-operation-tasks-validation.md) · 本地入口（本地 `../build/xuanshu-app-operations-20261125-3be274/dist/start.cmd`）
 
 2026-11-12。面向APP开发者的参考入口已同步当前匹配交付。README、开发标准、统一能力/API索引、API10迁移、构建与升级提示词，以及目录/计数器/维护组件/browser示例形成连贯路径。静态核对与前后清单见[开发参考同步记录](validation/xuanshu-application-docs-sync-validation.md)。
 
@@ -26,7 +30,7 @@ BR1-KI-001仍未解决、用户接受非阻断。临时页面控件测试保持�
 
 独立核对447份测试范围源码、154项程序及3313项证据，逐次测试前匹配关系保持。Light100/100；ASAN100项分次覆盖（业务19.7347秒、另次98项、glyph最终1/1）；Native47/47按依赖复用，不是本轮重跑。生产371项导出与前置一致。首败、环覆盖687条、原DB/WAL及历史限制保留。BR1-KI-001仍未解决且用户接受非阻断；取消的临时页面控件测试不恢复。
 
-真实验证准备为[GENERAL-REAL-20261112-a74e20](../build/xuanshu-general-layout-review-20261112-a74e20/authorization-package.md)，仍Proposed。公开官方模型/协议/价格及计量源码当日核对一致；根最多8次、10分钟、USD0.10逐轮实际预留，预算不足即停止，不保证8轮全部完成。包内浏览器读取加自有维护单元格74及本地撤销42，不能称为纯只读。初始请求、有限计划及撤销各自适用本人可信确认；旧真实批准不复用。本轮无构建/测试/生产启动/计量执行/数据库打开/凭据访问/Provider请求。
+真实验证准备为GENERAL-REAL-20261112-a74e20（本地 `../build/xuanshu-general-layout-review-20261112-a74e20/authorization-package.md`），仍Proposed。公开官方模型/协议/价格及计量源码当日核对一致；根最多8次、10分钟、USD0.10逐轮实际预留，预算不足即停止，不保证8轮全部完成。包内浏览器读取加自有维护单元格74及本地撤销42，不能称为纯只读。初始请求、有限计划及撤销各自适用本人可信确认；旧真实批准不复用。本轮无构建/测试/生产启动/计量执行/数据库打开/凭据访问/Provider请求。
 
 新准备命令只静态审阅，未动态执行；会话尚未创建，策略未加载。下一步仅等待用户对具体包另行明确批准，不能把本轮冻结或准备授权解释为发送批准。详[准备事实与费用边界](validation/xuanshu-general-layout-real-preparation.md)。
 
@@ -128,7 +132,7 @@ BR1-KI-001继续未解决、用户接受非阻断，临时控件测试保持取�
 
 # 当前交接，PB-3一次真实验证已完成并关闭
 
-2026-11-11。PB3-REAL-20261111-6c4f82唯一真实SQLite隔离副本阅读已完成并正常关闭，限定业务闭环通过。唯一PID8976实际exit0；完整847字节正文和revision、固定范围及工具保存逐值对应。关后1任务、2消息、31事件、2工具，唯一completed；3次占用、非模拟传输入口和完整响应，unknown0，本地保守费用USD0.0016113，未结预留0。该具体包已消费，当前没有运行宿主、待Key或待确认操作。详[本次真实验证及限制](validation/xuanshu-page-reading-real-20261111-validation.md)和[执行证据](../build/xuanshu-page-reading-real-run-20261111-6c4f82)。
+2026-11-11。PB3-REAL-20261111-6c4f82唯一真实SQLite隔离副本阅读已完成并正常关闭，限定业务闭环通过。唯一PID8976实际exit0；完整847字节正文和revision、固定范围及工具保存逐值对应。关后1任务、2消息、31事件、2工具，唯一completed；3次占用、非模拟传输入口和完整响应，unknown0，本地保守费用USD0.0016113，未结预留0。该具体包已消费，当前没有运行宿主、待Key或待确认操作。详[本次真实验证及限制](validation/xuanshu-page-reading-real-20261111-validation.md)和执行证据（本地 `../build/xuanshu-page-reading-real-run-20261111-6c4f82`）。
 
 冻结快照identity 4A892228066D04EB09972594509892AF3B960CF32569DE33A125F11BEF611A42及546源码/195产物保持原身份，本轮完成具体批准、本人原生Key及确认、一次生产验证、正常关闭、immutable关后核对和文档归档。真实回复的核心特性与无待办结论符合原文，其中“嵌入式/进程内”属于未标注推断，来源声明存在一项质量瑕疵，单独保留。账户扣费、全程抓包和原站实时网页等边界保持。
 
@@ -156,7 +160,7 @@ credential-pending.json已经建立，全部截图、剪贴板及自动输入暂
 
 # 当前交接，PB-3已冻结，本日具体包等待集中批准
 
-2026-11-11。PB-3限定独立复审通过，匹配快照冻结记录与本地交付材料已齐备。identity 4A892228066D04EB09972594509892AF3B960CF32569DE33A125F11BEF611A42，546源码和195项程序/链接产物匹配，343条最终case对应既有Light168、ASAN168、Native7及分别记录的补项。新复审及[本日具体包](../build/xuanshu-page-reading-real-preparation-20261111-6c4f82/authorization-package.md)已归档，PB3-REAL-20261111-6c4f82仍Proposed。12份当日官方依据相同，三次本地计量exit0，三次总保守预留USD0.0327456。等待一次具体批准，当前没有执行目录、生产进程、Key或真实请求。默认入口仍锁停。
+2026-11-11。PB-3限定独立复审通过，匹配快照冻结记录与本地交付材料已齐备。identity 4A892228066D04EB09972594509892AF3B960CF32569DE33A125F11BEF611A42，546源码和195项程序/链接产物匹配，343条最终case对应既有Light168、ASAN168、Native7及分别记录的补项。新复审及本日具体包（本地 `../build/xuanshu-page-reading-real-preparation-20261111-6c4f82/authorization-package.md`）已归档，PB3-REAL-20261111-6c4f82仍Proposed。12份当日官方依据相同，三次本地计量exit0，三次总保守预留USD0.0327456。等待一次具体批准，当前没有执行目录、生产进程、Key或真实请求。默认入口仍锁停。
 
 首轮ASAN五项摘要失败、两次期限根因未定位、首轮PDB缺失、96主样本和其他旁文件的范围限制、BR1-KI-001及计量任意卡死边界保持。临时控件测试维持取消。详[限定复审与冻结](validation/xuanshu-page-reading-independent-review.md)、[入口](xuanshu-page-reading-entry.md)和[清单](xuanshu-page-reading-delivery-manifest.md)。
 
@@ -174,7 +178,7 @@ Light首轮167/168，reopen新增夹具期待错误修正后79/79替代；摘要
 
 # 当前交接：PB-2一次真实正文验证已完成
 
-> 2026-11-11。PB-2匹配快照冻结记录已归档，PB2-REAL-20261111-8f3c2a唯一真实正文任务已完成并正常关闭。生产PID28300实际exit0；147字节正文、revision、12/9/3、林青与周明及复核三台设备逐值对应。关后1任务、2消息、31事件、2工具，唯一completed；3次占用、非模拟传输入口和完整响应，unknown0；本地保守费用USD0.0010926，未结预留0。该包已消费，当前没有本轮运行进程、待Key、待确认或继续执行操作。后续新真实任务需独立具体授权，原默认模板维持Proposed锁停。 详见[本次完整结果](validation/xuanshu-page-body-policy-real-20261111-validation.md)和[证据目录](../build/xuanshu-page-body-real-run-20261111-8f3c2a)。
+> 2026-11-11。PB-2匹配快照冻结记录已归档，PB2-REAL-20261111-8f3c2a唯一真实正文任务已完成并正常关闭。生产PID28300实际exit0；147字节正文、revision、12/9/3、林青与周明及复核三台设备逐值对应。关后1任务、2消息、31事件、2工具，唯一completed；3次占用、非模拟传输入口和完整响应，unknown0；本地保守费用USD0.0010926，未结预留0。该包已消费，当前没有本轮运行进程、待Key、待确认或继续执行操作。后续新真实任务需独立具体授权，原默认模板维持Proposed锁停。 详见[本次完整结果](validation/xuanshu-page-body-policy-real-20261111-validation.md)和证据目录（本地 `../build/xuanshu-page-body-real-run-20261111-8f3c2a`）。
 
 ## 以下历史记录按各自时点保留
 
@@ -206,7 +210,7 @@ Light首轮167/168，reopen新增夹具期待错误修正后79/79替代；摘要
 
 Light closure-final201/201＋加强后的36/36替代对应早期用例；ASAN direct-final36/36＋compatibility-final165/165；Native7/7分别记录。产品仅4份私有运行时场景路由/双标记恢复，公有头/DDL/来源/预算及358导出保持。72份最终新主样本及旁文件、首败、匹配源码/程序/日志和清理在新清单。
 
-[PB2-REAL-20261110-d42b8e](../build/xuanshu-page-body-real-preparation-20261110-d42b8e/authorization-package.md)Proposed，公开依据和新输入完整计量已核实，三次新保守预留USD0.0327456；新策略独立复审和本包集中批准仍未完成。没有生产人工验收或真实执行进程，没有待用户录Key/确认步骤，不创建执行目录或续跑旧包。原BR2-REAL-20261110-111dd1已消费。BR1-KI-001、PB-1首超时和其他历史风险保留，取消的临时控件测试不恢复。
+PB2-REAL-20261110-d42b8e（本地 `../build/xuanshu-page-body-real-preparation-20261110-d42b8e/authorization-package.md`）Proposed，公开依据和新输入完整计量已核实，三次新保守预留USD0.0327456；新策略独立复审和本包集中批准仍未完成。没有生产人工验收或真实执行进程，没有待用户录Key/确认步骤，不创建执行目录或续跑旧包。原BR2-REAL-20261110-111dd1已消费。BR1-KI-001、PB-1首超时和其他历史风险保留，取消的临时控件测试不恢复。
 
 ## 本轮开始时状态（保留）
 
@@ -258,7 +262,7 @@ Light closure-final201/201＋加强后的36/36替代对应早期用例；ASAN di
 
 > 2026-11-10执行中：用户已明确批准BR2-REAL-20261110-111dd1，仅本日一次。唯一生产PID35088，监督exec session99700；执行根build/xuanshu-br2-discovery-real-run-20261110-111dd1。日期、526源码/四生产文件及12份当日官方依据均匹配；批准记录和唯一命令已保存。当前先由外部普通控件驱动配置模型，再交用户原生Key，尚未提案或可信确认。不要重启/换库/追加额度，不读取Key；原包失败保留。
 
-> 2026-11-10最新准备：目录分类快照冻结记录已落盘；[BR2-REAL-20261110-111dd1具体授权包](../build/xuanshu-br2-discovery-real-preparation-20261110-111dd1/authorization-package.md)已准备，尚未批准。执行目录/可执行监督命令未创建，不启动、读凭据或发送。用户仅负责本包批准、必要原生Key及一次完整范围可信确认，其余普通操作和收尾由助手处理。[准备记录](validation/xuanshu-br2-discovery-real-preparation-validation.md)。旧真实失败及旧包消费保持。以下历史状态不自动继承。
+> 2026-11-10最新准备：目录分类快照冻结记录已落盘；BR2-REAL-20261110-111dd1具体授权包（本地 `../build/xuanshu-br2-discovery-real-preparation-20261110-111dd1/authorization-package.md`）已准备，尚未批准。执行目录/可执行监督命令未创建，不启动、读凭据或发送。用户仅负责本包批准、必要原生Key及一次完整范围可信确认，其余普通操作和收尾由助手处理。[准备记录](validation/xuanshu-br2-discovery-real-preparation-validation.md)。旧真实失败及旧包消费保持。以下历史状态不自动继承。
 
 > 2026-11-10最新：目录分类与池缩容限定独立复审通过，冻结记录已落盘；identity 3DFFCFC515A9958A69396AE703307D6B9E84575D63DD921322D1882E5086F545匹配。详[冻结记录](validation/xuanshu-br2-discovery-independent-review.md)。新真实重验准备BR2-REAL-20261110-111dd1尚未批准，执行目录未创建、不启动/读凭据/发送。用户仅负责集中批准、必要原生录Key及一次可信确认；普通配置/任务/范围、监督和关闭由助手处理。旧包消费且业务失败的事实保持。以下旧状态按原范围保留。
 

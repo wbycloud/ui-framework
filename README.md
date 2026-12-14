@@ -14,6 +14,8 @@
 
 ## 当前版本与开发入口
 
+2026-12-14 的[源码基线 `120208ab`](https://github.com/wbycloud/ui-framework/tree/120208ab3dfa3b9393e30eed234521b15f716c5b) 可用于复现本次构建。跟进最新开发请从 `main` 取得源码，记录你实际使用的提交。分发应用时不要混用其他 API 10 快照的 DLL。
+
 默认启动 `framework_host.exe` 后，所有应用标签共用玄枢。点「玄枢」或按 Ctrl+Shift+J 展开，窄窗里图标标为「AI」。即便没有配置模型，仍可照常使用应用。普通问答可连续追问，发出前可移除引用。业务读写依赖应用登记的对象、字段和动作。参见[聊天与应用操作](docs/xuanshu-chat-turns.md)和[可选原生嵌入面板](examples/general_assistant/README.md)。需要把正文或设置放到单独窗口时，可用 `--app-window` 启动仅挂载应用的宿主。[命名视图和独立应用窗口](docs/standalone-host.md#命名视图和独立应用窗口)
 
 快速试用新版时，使用匹配的宿主和运行库。通过 `passage_package`、`palette_package` 构建[潮汐手记](examples/passage/app.c)和[四时色卡](examples/palette/app.c)。前者演示[只修改当前选段](docs/assistant-selected-text.md)，后者同一个包提供只读和可撤销预览两种视图。右上角菜单可以切换[紧凑和舒展间距](docs/visual-design.md#控件间距)。任何应用都可选择跟随。
