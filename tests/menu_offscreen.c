@@ -8,8 +8,8 @@
 static int failures,calls,windows;
 #define CHECK(x) do{if(!(x)){fprintf(stderr,"line %d: %s\n",__LINE__,#x);++failures;}}while(0)
 static BOOL CALLBACK count_window(HWND w,LPARAM p){(void)w;(void)p;++windows;return TRUE;}
-static void run(ui_host_t *host,uint64_t id,const char *command,const char *params,void *user)
-{(void)command;(void)user;++calls;CHECK(strstr(params,"\"42\"")!=NULL);(void)ui_host_reply(host,id,1,"{}");}
+static void run(ui_host_t *host,uint64_t id,const char *command,const char *params,const char *origin,void *user)
+{(void)command;(void)origin;(void)user;++calls;CHECK(strstr(params,"\"42\"")!=NULL);(void)ui_host_reply(host,id,1,"{}");}
 static void source(ui_component_t *c,const ui_component_query_t *q,void *data)
 {
     ui_row_t rows[2]={0};ui_component_batch_t batch={0};(void)data;if(q->kind!=UI_QUERY_ROWS)return;

@@ -50,6 +50,11 @@ int main(int argc,char **argv)
  CHECK((runtime?ui_component_mount(table,ui_shell_get_content_slot(ui_host_get_shell(h),NULL)):ui_component_mount_offscreen(table,640,480,96))==UI_STATUS_OK);
  CHECK(ui_component_get_column_width(table,"col0",&width)==UI_STATUS_OK&&width==100);CHECK(click(table,"sort-col0")&&sorts==1);drag(table,"resize-col0",60,0);CHECK(ui_component_get_column_width(table,"col0",&width)==UI_STATUS_OK&&width==160&&sorts==1);
  p.size=cell.size=sizeof(p);CHECK(present(table,"sort-col0",&p)==UI_STATUS_OK);CHECK(present(table,"cell-9007199254741000-col0",&cell)==UI_STATUS_OK&&p.rect.x==cell.rect.x&&cell.rect.width==160);
+ /* Header and rows end before the vertical scrollbar, including during resize. */
+ CHECK(present(table,"columns",&p)==UI_STATUS_OK&&p.visible);
+ CHECK(present(table,"scroll-v-track",&cell)==UI_STATUS_OK&&cell.visible);
+ printf("header right=%d scrollbar left=%d\n",p.clip.x+p.clip.width,cell.clip.x);
+ CHECK(p.clip.x+p.clip.width==cell.clip.x);
  CHECK(present(table,"check-9007199254741000-col1",&p)==UI_STATUS_OK&&p.visible&&p.clip.width>=24);
  {ui_input_event_t e={0};CHECK(click(table,"cell-9007199254741000-col0"));e.size=sizeof(e);e.kind=UI_INPUT_KEY_DOWN;e.key_code=VK_F1;input(table,&e);CHECK(present(table,"text-detail-value",&p)==UI_STATUS_OK&&p.visible&&p.clip.height>0&&strstr(p.text_utf8,"完整查看"));e.key_code=VK_ESCAPE;input(table,&e);CHECK(present(table,"cell-9007199254741000-col0",&p)==UI_STATUS_OK&&p.focused);}
  {ui_input_event_t e={0};CHECK(click(table,"cell-9007199254741000-col0"));e.size=sizeof(e);e.kind=UI_INPUT_KEY_DOWN;e.key_code=VK_F2;input(table,&e);e.key_code='A';e.modifiers=UI_INPUT_MODIFIER_CONTROL;input(table,&e);e.kind=UI_INPUT_TEXT;e.modifiers=0;e.text_utf8="retained width draft";input(table,&e);CHECK(ui_component_set_column_width(table,"col0",176)==UI_STATUS_OK);pump(60);CHECK(present(table,"edit-9007199254741000-col0",&p)==UI_STATUS_OK&&p.focused&&!strcmp(p.text_utf8,"retained width draft"));uint64_t selected[2];size_t count=0;CHECK(ui_component_get_selection(table,selected,2,&count)==UI_STATUS_OK&&count==1&&selected[0]==9007199254741000ULL);e.kind=UI_INPUT_KEY_DOWN;e.key_code=VK_ESCAPE;e.text_utf8=NULL;input(table,&e);CHECK(ui_component_set_column_width(table,"col0",160)==UI_STATUS_OK);}

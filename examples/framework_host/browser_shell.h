@@ -59,10 +59,13 @@ static void recent_record(host_window_t *s,const wchar_t *path)
 }
 static void tab_window(host_window_t *s,int width,size_t *start,size_t *visible,int *tab_width)
 {
-    size_t count=ui_workspace_count(s->workspace),active=0,i;int compact=width<400,available=width-(compact?28+28+12+32+108:34+34+24+40+138),slots;
-    *tab_width=180;if(available<0)available=0;
-    if(count&&count<=(size_t)(available/88)){*visible=count;*tab_width=available/(int)count;if(*tab_width>180)*tab_width=180;}
-    else{available-=compact?28:34;slots=available/88;if(slots<0)slots=0;*visible=(size_t)slots;*tab_width=slots?available/slots:88;if(*tab_width>180)*tab_width=180;}
+    size_t count=ui_workspace_count(s->workspace),active=0,i;
+    int compact=width<400,button_width=compact?28:34,slots;
+    /* Recent, Open and host options are present even without tab overflow. */
+    int available=width-3*button_width-(compact?12+32+108:24+40+138);
+    *tab_width=224;if(available<0)available=0;
+    if(count&&count<=(size_t)(available/88)){*visible=count;*tab_width=available/(int)count;if(*tab_width>224)*tab_width=224;}
+    else{available-=button_width;slots=available/88;if(slots<0)slots=0;*visible=(size_t)slots;*tab_width=slots?available/slots:88;if(*tab_width>224)*tab_width=224;}
     if(*visible>count)*visible=count;
     for(i=0;i<count;++i)if(ui_workspace_instance_at(s->workspace,i)==ui_workspace_active(s->workspace)){active=i;break;}
     *start=*visible?(active/(*visible))*(*visible):0;
@@ -82,7 +85,7 @@ static LRESULT chrome_hit(host_window_t *s,LPARAM position)
     ScreenToClient(s->hwnd,&p);logical.x=MulDiv(p.x,96,(int)(s->dpi?s->dpi:96));logical.y=MulDiv(p.y,96,(int)(s->dpi?s->dpi:96));
     if(logical.y<0||logical.y>=40)return HTCLIENT;
     if(chrome_element(s,"window-max",logical))return HTMAXBUTTON;
-    if(chrome_element(s,"recent",logical)||chrome_element(s,"open",logical)||chrome_element(s,"tab-more",logical)||
+    if(chrome_element(s,"recent",logical)||chrome_element(s,"open",logical)||chrome_element(s,"tab-more",logical)||chrome_element(s,"menu",logical)||
         chrome_element(s,"assistant-toggle",logical)||chrome_element(s,"window-min",logical)||chrome_element(s,"window-close",logical))return HTCLIENT;
     GetClientRect(s->hwnd,&r);tab_window(s,MulDiv(r.right,96,(int)s->dpi),&start,&visible,&width);
     for(i=start;i<start+visible;++i){uint64_t instance=ui_workspace_instance_at(s->workspace,i);

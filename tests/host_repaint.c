@@ -61,7 +61,12 @@ int wmain(int argc,wchar_t **argv)
     if(argc<3)return 2;setvbuf(stdout,NULL,_IONBF,0);if(FAILED(CoInitializeEx(NULL,COINIT_APARTMENTTHREADED))||ui_framework_initialize()!=UI_STATUS_OK)return 2;
     GetFullPathNameW(argv[2],4096,provider,NULL);SetEnvironmentVariableW(L"UI_API7_OSMESA_DLL",provider);
     enter_hook=SetWindowsHookExW(WH_CALLWNDPROC,entering,NULL,GetCurrentThreadId());return_hook=SetWindowsHookExW(WH_CALLWNDPROCRET,returning,NULL,GetCurrentThreadId());if(!enter_hook||!return_hook)return 2;
-    root=create_host(&host,GetModuleHandleW(NULL));if(!root)return 2;ShowWindow(root,SW_SHOW);MoveWindow(root,40,40,1200,800,TRUE);open_path(&host,argv[1]);pump_until(GetTickCount64()+1000);
+    root=create_host(&host,GetModuleHandleW(NULL));if(!root)return 2;
+    /* The launcher can override the first ShowWindow with its startup state. */
+    ShowWindow(root,SW_SHOWNORMAL);
+    if(!IsWindowVisible(root)||IsIconic(root))ShowWindow(root,SW_SHOWNORMAL);
+    CHECK(IsWindowVisible(root)&&!IsIconic(root));
+    MoveWindow(root,40,40,1200,800,TRUE);open_path(&host,argv[1]);pump_until(GetTickCount64()+1000);
     if(!get_instance(&host,ui_workspace_active(host.workspace),&info))return 2;original_event=info.host->event_callback;info.host->event_callback=observed_event;
     paints=measure("invalidate-control",200,&host,-1);invalid=GetUpdateRect(host.web_hwnd,NULL,FALSE);printf("INVALIDATE_CONTROL paints%u invalid%d dispatched%u\n",paints,invalid,dispatched);CHECK(paints>0);CHECK(!invalid);
     for(int i=0;i<3;++i){char phase[32];snprintf(phase,sizeof(phase),"idle-%d",i);paints=measure(phase,2000,&host,0);CHECK(paints<=100);}
@@ -72,7 +77,10 @@ int wmain(int argc,wchar_t **argv)
         CHECK(ui_host_get_language(host.chrome_host,&queried)==UI_STATUS_OK&&!strcmp(queried.language,code));
         measure("explicit-GL-frame",500,&host,-2);printf("GL_RESULT language%s instance%llu request%llu summary=%s\n",queried.language,(unsigned long long)host.completed_id,(unsigned long long)host.completed_request,host.result_summary);
         snprintf(expected,sizeof(expected),language?"应用 #%llu：操作完成。详细结果见高级记录。":"Application #%llu: Operation completed. See Advanced for details.",(unsigned long long)info.instance_id);CHECK(!strcmp(host.result_summary,expected));CHECK(gl_request&&host.completed_request==gl_request&&host.completed_id==info.instance_id);
-        CHECK(ui_component_get_presentation(ui_component_find(info.host,"viewport"),"preview-pixels",&pixels)==UI_STATUS_OK&&pixels.visible&&pixels.clip.width>0&&pixels.clip.height>0);
+        ui_status_t status=ui_component_get_presentation(ui_component_find(info.host,"viewport"),"preview-pixels",&pixels);
+        printf("GL_PRESENT root-visible=%d minimized=%d status=%d visible=%d clip=%dx%d\n",
+               IsWindowVisible(root)!=0,IsIconic(root)!=0,(int)status,pixels.visible,pixels.clip.width,pixels.clip.height);
+        CHECK(status==UI_STATUS_OK&&pixels.visible&&pixels.clip.width>0&&pixels.clip.height>0);
     }
     paints=measure("idle-after-GL",2000,&host,0);CHECK(paints<=100);
     SendMessageW(root,WM_CLOSE,0,0);pump_until(GetTickCount64()+1000);printf("CLOSE_STATE window%d\n",IsWindow(root)!=0);CHECK(!IsWindow(root));

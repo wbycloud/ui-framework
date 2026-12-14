@@ -15,13 +15,21 @@ static void layout_write64(unsigned char *p,uint64_t v)
 {layout_write(p,(uint32_t)v);layout_write(p+4,(uint32_t)(v>>32));}
 static int panel_tab_visible(const ui_native_panel_t *p)
 {return !p->tab_group||p->tab_active||p->manual_floating;}
+static void select_group_tab(ui_native_panel_t *panels,size_t count,uint64_t group)
+{
+    ui_native_panel_t *active=NULL;
+    for(size_t i=0;i<count;++i){
+        ui_native_panel_t *p=&panels[i];
+        if(p->tab_group==group&&!p->closed&&!p->manual_floating&&(!active||p->tab_active))active=p;
+    }
+    if(active)for(size_t i=0;i<count;++i)if(panels[i].tab_group==group)panels[i].tab_active=&panels[i]==active;
+}
 static void prepare_layout(ui_native_shell_t *s)
 {
- size_t i,j;int bottom=0;
+ size_t i;int bottom=0;
  if(!s->bottom_extent)s->bottom_extent=220;if(!s->next_tab_group)s->next_tab_group=1;
- for(i=0;i<s->panel_count;++i){ui_native_panel_t *p=&s->panels[i],*active=NULL;
-  if(p->tab_group){for(j=0;j<s->panel_count;++j){ui_native_panel_t *q=&s->panels[j];if(q->tab_group==p->tab_group&&!q->closed&&!q->manual_floating){if(!active||q->tab_active)active=q;}}
-   if(active)for(j=0;j<s->panel_count;++j)if(s->panels[j].tab_group==p->tab_group)s->panels[j].tab_active=&s->panels[j]==active;}
+ for(i=0;i<s->panel_count;++i){ui_native_panel_t *p=&s->panels[i];
+  if(p->tab_group)select_group_tab(s->panels,s->panel_count,p->tab_group);
   if(p->dock_region==UI_LAYOUT_REGION_BOTTOM&&!p->closed&&!p->manual_floating)bottom=s->bottom_extent;
  }
  if(s->host->bottom_height!=bottom){s->host->bottom_height=bottom;(void)ui_layout_recompute(s->host);}
@@ -34,20 +42,20 @@ static ui_status_t layout_changed(ui_native_shell_t *s)
     if(focus&&s->active&&!s->host->modal_component&&IsWindowVisible(focus)&&IsWindowEnabled(focus))SetFocus(focus);
     if(status==UI_STATUS_OK)(void)ui_host_emit_event(s->host,"ui.shell.changed","{}");return status;
 }
-static ui_rect_t panel_dock_rect(ui_native_shell_t *s,ui_native_panel_t *panel,ui_rect_t side)
+static ui_rect_t panel_dock_rect(const ui_native_panel_t *panels,size_t panel_count,const ui_native_panel_t *panel,ui_rect_t side)
 {
     size_t i,count=0;int before=0,total=0,min_height=28,room;ui_rect_t r=side;
-    if(panel->tab_group&&!panel->tab_active)for(i=0;i<s->panel_count;++i)if(s->panels[i].tab_group==panel->tab_group&&s->panels[i].tab_active)return panel_dock_rect(s,&s->panels[i],side);
-    for(i=0;i<s->panel_count;++i){ui_native_panel_t *p=&s->panels[i];int weight;
+    if(panel->tab_group&&!panel->tab_active)for(i=0;i<panel_count;++i)if(panels[i].tab_group==panel->tab_group&&panels[i].tab_active)return panel_dock_rect(panels,panel_count,&panels[i],side);
+    for(i=0;i<panel_count;++i){const ui_native_panel_t *p=&panels[i];int weight;
         if(p->kind!=UI_PANEL_SIDEBAR||p->manual_floating||p->closed||!panel_tab_visible(p)||p->dock_region!=panel->dock_region)continue;
         weight=p->collapsed?0:(p->height>28?p->height-28:100);total+=weight;++count;
-        if(p->order<panel->order||(p->order==panel->order&&i<(size_t)(panel-s->panels)))before+=weight;}
+        if(p->order<panel->order||(p->order==panel->order&&p<panel))before+=weight;}
     if(!count)return r;if(side.height<(int)count*28)min_height=side.height/(int)count;
     room=side.height-(int)count*min_height;{
         int ordinal=0,weight=panel->collapsed?0:(panel->height>28?panel->height-28:100);
-        for(i=0;i<s->panel_count;++i){ui_native_panel_t *p=&s->panels[i];
+        for(i=0;i<panel_count;++i){const ui_native_panel_t *p=&panels[i];
             if(p->kind==UI_PANEL_SIDEBAR&&!p->manual_floating&&!p->closed&&panel_tab_visible(p)&&p->dock_region==panel->dock_region&&
-              (p->order<panel->order||(p->order==panel->order&&i<(size_t)(panel-s->panels))))++ordinal;}
+              (p->order<panel->order||(p->order==panel->order&&p<panel)))++ordinal;}
         r.y+=ordinal*min_height+(total?(int)((int64_t)room*before/total):0);
         r.height=min_height+(total?(int)((int64_t)room*(before+weight)/total)-(int)((int64_t)room*before/total):room/(int)count);
     }return r;
@@ -80,6 +88,9 @@ ui_status_t ui_shell_get_panel_layout(ui_shell_t *shell,const char *id,ui_panel_
     out->floating_rect=p->saved_float;out->dpi=p->saved_dpi?p->saved_dpi:shell->native->host->dpi;
     if(!shell->native->offscreen&&p->floating&&GetWindowRect(p->popup?p->popup:p->hwnd,&r)){
         dpi=p->floating_dpi?p->floating_dpi:out->dpi;out->dpi=dpi;
+        if(shell->native->drag_active && shell->native->drag_window==(p->popup?p->popup:p->hwnd)){
+            r=shell->native->drag_origin;dpi=out->dpi=shell->native->drag_origin_dpi;
+        }
         out->floating_rect=(ui_rect_t){MulDiv(r.left,96,(int)dpi),MulDiv(r.top,96,(int)dpi),MulDiv(r.right-r.left,96,(int)dpi),MulDiv(r.bottom-r.top,96,(int)dpi)};
     }return UI_STATUS_OK;
 }
@@ -169,15 +180,31 @@ ui_status_t ui_shell_activate_panel(ui_shell_t *shell,const char *id)
  if(p->tab_group)for(i=0;i<s->panel_count;++i)if(s->panels[i].tab_group==p->tab_group)s->panels[i].tab_active=0;
  p->tab_active=1;p->closed=p->collapsed=0;s->layout_enabled=1;return layout_changed(s);
 }
+static ui_status_t join_panel_tab(ui_native_panel_t *panels,size_t count,uint64_t *next_group,
+                                  ui_native_panel_t *moving,ui_native_panel_t *anchor)
+{
+    uint64_t group=anchor->tab_group;
+    if(moving==anchor)return UI_STATUS_INVALID_ARGUMENT;
+    if(anchor->manual_floating||anchor->kind==UI_PANEL_FLOATING)return UI_STATUS_UNSUPPORTED;
+    if(!group){
+        if(*next_group==UINT64_MAX)return UI_STATUS_LIMIT_EXCEEDED;
+        if(!*next_group)*next_group=1;
+        anchor->tab_group=group=(*next_group)++;
+    }
+    for(size_t i=0;i<count;++i)if(panels[i].tab_group==group)panels[i].tab_active=0;
+    moving->kind=UI_PANEL_SIDEBAR;moving->manual_floating=moving->closed=moving->collapsed=0;
+    moving->tab_group=group;moving->tab_active=1;moving->dock_region=anchor->dock_region;
+    moving->order=anchor->order;moving->height=anchor->height;
+    return UI_STATUS_OK;
+}
+
 ui_status_t ui_shell_dock_panel_tab(ui_shell_t *shell,const char *moving,const char *anchor)
 {
- ui_native_shell_t *s;ui_native_panel_t *p,*q;size_t i;uint64_t group;
+ ui_native_shell_t *s;ui_native_panel_t *p,*q;ui_status_t status;
  if(!shell||!shell->native||!moving||!anchor)return UI_STATUS_INVALID_ARGUMENT;s=shell->native;
  if(!layout_allowed(s)||!s->active)return UI_STATUS_CANCELLED;p=find_panel(s,moving);q=find_panel(s,anchor);
- if(!p||!q)return UI_STATUS_NOT_FOUND;if(p==q)return UI_STATUS_INVALID_ARGUMENT;if(q->manual_floating||q->kind==UI_PANEL_FLOATING)return UI_STATUS_UNSUPPORTED;
- group=q->tab_group;if(!group){if(!s->next_tab_group)s->next_tab_group=1;if(s->next_tab_group==UINT64_MAX)return UI_STATUS_LIMIT_EXCEEDED;group=s->next_tab_group++;q->tab_group=group;}
- for(i=0;i<s->panel_count;++i)if(s->panels[i].tab_group==group)s->panels[i].tab_active=0;
- p->kind=UI_PANEL_SIDEBAR;p->manual_floating=p->closed=p->collapsed=0;p->tab_group=group;p->tab_active=1;p->dock_region=q->dock_region;p->order=q->order;p->height=q->height;
+ if(!p||!q)return UI_STATUS_NOT_FOUND;
+ status=join_panel_tab(s->panels,s->panel_count,&s->next_tab_group,p,q);if(status!=UI_STATUS_OK)return status;
  s->layout_enabled=1;return layout_changed(s);
 }
 ui_status_t ui_shell_reset_layout(ui_shell_t *shell)
@@ -202,6 +229,8 @@ ui_status_t ui_shell_resize_splitter(ui_shell_t *shell,ui_layout_region_t region
         min=region==UI_LAYOUT_REGION_LEFT_SIDEBAR?l.left_sidebar_min_width:l.right_sidebar_min_width;if(!min)min=80;
         max=region==UI_LAYOUT_REGION_LEFT_SIDEBAR?l.left_sidebar_max_width:l.right_sidebar_max_width;if(!max)max=32767;if(max>available)max=available;if(max<min)return UI_STATUS_CANCELLED;
         if(extent<min)extent=min;if(extent>max)extent=max;
+        if(s->split_active&&extent==(region==UI_LAYOUT_REGION_LEFT_SIDEBAR?l.left_sidebar_width:l.right_sidebar_width)&&
+           extent==(region==UI_LAYOUT_REGION_LEFT_SIDEBAR?l.left_sidebar_preferred_width:l.right_sidebar_preferred_width))return UI_STATUS_OK;
         if(region==UI_LAYOUT_REGION_LEFT_SIDEBAR)l.left_sidebar_width=l.left_sidebar_preferred_width=extent;else l.right_sidebar_width=l.right_sidebar_preferred_width=extent;
         {ui_status_t status=ui_host_set_layout(s->host,&l);if(status!=UI_STATUS_OK)return status;}}
     return layout_changed(s);
@@ -216,59 +245,283 @@ static void clamp_floating_windows(ui_native_shell_t *s)
         if(x!=r.left||y!=r.top||width!=r.right-r.left||height!=r.bottom-r.top)(void)SetWindowPos(window,NULL,x,y,width,height,SWP_NOACTIVATE|SWP_NOZORDER);
     }
 }
+static const wchar_t drag_preview_class[]=L"UIFrameworkPanelDragPreview";
+static const wchar_t drag_outline_class[]=L"UIFrameworkPanelDockOutline";
+/* The outline window keys out its center. Each layer can then have its own
+   opacity without sampling or repainting the application behind the preview. */
+#define DOCK_TRANSPARENT_KEY RGB(255,0,255)
+
+static BYTE drag_preview_alpha(const ui_native_shell_t *s)
+{return s->preview_docked?(s->host->menu_dark?20:18):45;}
+
+static void sync_drag_preview_theme(ui_native_shell_t *s)
+{
+    if(!s->drag_preview)return;
+    InvalidateRect(s->drag_preview,NULL,FALSE);
+    if(s->drag_outline)InvalidateRect(s->drag_outline,NULL,FALSE);
+    if(IsWindowVisible(s->drag_preview))ui_window_fade_to(s->drag_preview,&s->preview_fade,drag_preview_alpha(s),s->preview_motion);
+}
+
 static LRESULT CALLBACK drag_preview_proc(HWND window,UINT message,WPARAM wp,LPARAM lp)
 {
+    ui_native_shell_t *s=(ui_native_shell_t *)GetWindowLongPtrW(window,GWLP_USERDATA);
+    if(message==WM_NCCREATE){
+        s=(ui_native_shell_t *)((CREATESTRUCTW *)lp)->lpCreateParams;
+        SetWindowLongPtrW(window,GWLP_USERDATA,(LONG_PTR)s);
+    }
     if(message==WM_NCHITTEST)return HTTRANSPARENT;
-    if(message==WM_PAINT){PAINTSTRUCT paint;HDC dc=BeginPaint(window,&paint);RECT rect;HBRUSH brush=CreateSolidBrush(GetWindowLongPtrW(window,GWLP_USERDATA)?RGB(0,160,96):RGB(0,120,215));GetClientRect(window,&rect);FillRect(dc,&rect,brush);DeleteObject(brush);EndPaint(window,&paint);return 0;}
+    if(message==WM_MOUSEACTIVATE)return MA_NOACTIVATE;
+    if(!s)return DefWindowProcW(window,message,wp,lp);
+    if(message==WM_TIMER && wp==UI_WINDOW_FADE_TIMER && window==s->drag_preview){ui_window_fade_tick(window,&s->preview_fade);return 0;}
+    if(message==WM_SETTINGCHANGE&&window==s->drag_preview){
+        s->preview_motion=ui_window_motion_enabled();
+        if(!s->preview_motion && s->preview_fade.running)
+            ui_window_fade_to(window,&s->preview_fade,s->preview_fade.target,FALSE);
+    }
+    if(message==WM_NCDESTROY&&window==s->drag_preview)ui_window_fade_stop(window,&s->preview_fade);
+    if(message==WM_ERASEBKGND)return 1;
+    if(message==WM_PAINT||message==WM_PRINTCLIENT){
+        PAINTSTRUCT paint;HDC dc=message==WM_PAINT?BeginPaint(window,&paint):(HDC)wp;RECT rect;
+        ui_theme_info_t theme={0};theme.size=sizeof(theme);(void)ui_host_get_theme(s->host,&theme);
+        BOOL outline=window==s->drag_outline;
+        uint32_t fill=s->preview_docked?theme.accent_rgba:theme.muted_text_rgba;
+        HBRUSH brush=(HBRUSH)GetStockObject(DC_BRUSH);
+        GetClientRect(window,&rect);SetDCBrushColor(dc,outline?DOCK_TRANSPARENT_KEY:RGB(fill>>24,fill>>16,fill>>8));FillRect(dc,&rect,brush);
+        if(outline||!s->preview_docked){
+            uint32_t edge=outline?theme.accent_rgba:theme.text_rgba;SetDCBrushColor(dc,RGB(edge>>24,edge>>16,edge>>8));
+            int border=logical_to_pixels(2,s->host->dpi);
+            for(int i=0;i<border&&!IsRectEmpty(&rect);++i){FrameRect(dc,&rect,brush);InflateRect(&rect,-1,-1);}
+        }
+        if(message==WM_PAINT)EndPaint(window,&paint);return 0;
+    }
     return DefWindowProcW(window,message,wp,lp);
 }
+
+static HWND create_drag_layer(ui_native_shell_t *s,const wchar_t *name,HWND owner)
+{
+    WNDCLASSW wc={0};wc.lpfnWndProc=drag_preview_proc;wc.lpszClassName=name;wc.style=CS_HREDRAW|CS_VREDRAW;
+    if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           name,&wc.hInstance))return NULL;
+    if(!RegisterClassW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return NULL;
+    HWND window=CreateWindowExW(WS_EX_LAYERED|WS_EX_TRANSPARENT|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW,
+        name,L"",WS_POPUP,0,0,0,0,owner,NULL,wc.hInstance,s);
+    if(window)ui_window_system_frame(window,TRUE);else UnregisterClassW(name,wc.hInstance);
+    return window;
+}
+
+static void place_drag_layer(HWND window,POINT at,int width,int height)
+{
+    RECT r;
+    if(!IsWindowVisible(window)||!GetWindowRect(window,&r)||r.left!=at.x||r.top!=at.y||r.right-r.left!=width||r.bottom-r.top!=height)
+        SetWindowPos(window,HWND_TOP,at.x,at.y,width,height,SWP_SHOWWINDOW|SWP_NOACTIVATE);
+}
+
+static void hide_drag_preview(ui_native_shell_t *s)
+{
+    if(s->drag_outline&&IsWindowVisible(s->drag_outline))ShowWindow(s->drag_outline,SW_HIDE);
+    if(s->drag_preview&&IsWindowVisible(s->drag_preview)){
+        ui_window_fade_stop(s->drag_preview,&s->preview_fade);ShowWindow(s->drag_preview,SW_HIDE);
+    }
+}
+
+static void show_drag_preview(ui_native_shell_t *s,POINT at,int width,int height)
+{
+    const BOOL docked=s->drag_region!=UI_LAYOUT_REGION_NONE;
+    if(width<=0||height<=0||!IsWindowVisible(s->parent)){hide_drag_preview(s);return;}
+    if(!s->drag_preview){
+        s->drag_preview=create_drag_layer(s,drag_preview_class,GetAncestor(s->parent,GA_ROOT));
+        if(!s->drag_preview)return;
+    }
+    if(!IsWindowVisible(s->drag_preview)){
+        if(!ui_window_fade_apply(s->drag_preview,&s->preview_fade,docked?4:24))return;
+    }
+    if(s->preview_docked!=docked){s->preview_docked=docked;InvalidateRect(s->drag_preview,NULL,FALSE);}
+    ui_window_fade_to(s->drag_preview,&s->preview_fade,drag_preview_alpha(s),s->preview_motion);
+    place_drag_layer(s->drag_preview,at,width,height);
+    if(docked){
+        if(!s->drag_outline){
+            s->drag_outline=create_drag_layer(s,drag_outline_class,s->drag_preview);
+            if(!s->drag_outline)return;
+            if(!SetLayeredWindowAttributes(s->drag_outline,DOCK_TRANSPARENT_KEY,230,LWA_COLORKEY|LWA_ALPHA)){
+                DestroyWindow(s->drag_outline);s->drag_outline=NULL;return;
+            }
+        }
+        place_drag_layer(s->drag_outline,at,width,height);
+    }else if(s->drag_outline&&IsWindowVisible(s->drag_outline))ShowWindow(s->drag_outline,SW_HIDE);
+}
+
+static HWND live_drag_window(ui_native_shell_t *s)
+{
+    ui_native_panel_t *p=s->drag_window?find_panel(s,s->drag_id):NULL;
+    return p && p->floating && !p->closed && (p->popup?p->popup:p->hwnd)==s->drag_window &&
+           IsWindow(s->drag_window)?s->drag_window:NULL;
+}
+
+/* Use the same insertion and tab operations on the preview copy and on drop.
+   Slot rectangles are the pre-drop hit targets; these operations never move a window. */
+static void insert_panel_in_stack(ui_native_panel_t *panels,size_t panel_count,ui_native_panel_t *moving,
+                                  ui_layout_region_t region,int pointer_y)
+{
+    size_t order[512],count=0,insert=0;
+    for(size_t i=0;i<panel_count;++i){
+        if(&panels[i]==moving||panels[i].dock_region!=region)continue;
+        size_t j=count;
+        while(j&&panels[order[j-1]].order>panels[i].order){order[j]=order[j-1];--j;}
+        order[j]=i;++count;
+    }
+    for(size_t i=0;i<count;++i){
+        const ui_native_panel_t *p=&panels[order[i]];
+        ui_rect_t frame=p->slot->frame_rect;
+        if(p->kind==UI_PANEL_SIDEBAR&&!p->manual_floating&&!p->closed&&panel_tab_visible(p)&&
+           pointer_y>=frame.y+frame.height/2)insert=i+1;
+    }
+    for(size_t i=0;i<count;++i)panels[order[i]].order=(int)(i+(i>=insert));
+    moving->kind=UI_PANEL_SIDEBAR;moving->manual_floating=moving->closed=moving->collapsed=0;
+    moving->dock_region=region;moving->order=(int)insert;moving->tab_group=0;moving->tab_active=0;
+}
+
+static int dock_contains(ui_rect_t rect,int x,int y)
+{return x>=rect.x&&y>=rect.y&&x<rect.x+rect.width&&y<rect.y+rect.height;}
+
+static ui_layout_region_t dock_region_at(ui_native_shell_t *s,int x,int y,ui_rect_t *area)
+{
+    const ui_layout_region_t sides[]={UI_LAYOUT_REGION_LEFT_SIDEBAR,UI_LAYOUT_REGION_RIGHT_SIDEBAR};
+    for(size_t i=0;i<2;++i){
+        ui_sidebar_state_t state;
+        if(ui_host_get_sidebar_state(s->host,sides[i],&state)==UI_STATUS_OK&&state==UI_SIDEBAR_VISIBLE&&
+           ui_host_get_rect(s->host,sides[i],area)==UI_STATUS_OK&&dock_contains(*area,x,y))return sides[i];
+    }
+    ui_rect_t content,bottom;
+    if(ui_host_get_rect(s->host,UI_LAYOUT_REGION_MAIN,&content)!=UI_STATUS_OK||
+       ui_host_get_rect(s->host,UI_LAYOUT_REGION_BOTTOM,&bottom)!=UI_STATUS_OK)return UI_LAYOUT_REGION_NONE;
+    content.height+=bottom.height;
+    *area=ui_layout_bottom_rect(content,s->bottom_extent);
+    return dock_contains(*area,x,y)?UI_LAYOUT_REGION_BOTTOM:UI_LAYOUT_REGION_NONE;
+}
+
+static ui_status_t project_dock_frame(ui_native_shell_t *s,int x,int y,ui_rect_t *frame)
+{
+    ui_rect_t area;
+    ui_native_panel_t *moving=find_panel(s,s->drag_id),*anchor=NULL;
+    if(!moving)return UI_STATUS_NOT_FOUND;
+    if(s->panel_count>512)return UI_STATUS_LIMIT_EXCEEDED;
+    s->drag_tab[0]=0;s->drag_region=dock_region_at(s,x,y,&area);
+    if(s->drag_region==UI_LAYOUT_REGION_NONE)return UI_STATUS_OK;
+    for(size_t i=0;i<s->panel_count;++i){
+        ui_native_panel_t *p=&s->panels[i];ui_rect_t header=p->slot->frame_rect;
+        if(p==moving||p->dock_region!=s->drag_region||p->kind!=UI_PANEL_SIDEBAR||p->manual_floating||
+           p->closed||!panel_tab_visible(p)||strlen(p->id)>=sizeof(s->drag_tab))continue;
+        if(header.height>28)header.height=28;
+        if(dock_contains(header,x,y)){anchor=p;break;}
+    }
+    if(s->drag_layout_capacity<s->panel_count){
+        ui_native_panel_t *copy=realloc(s->drag_layout,s->panel_count*sizeof(*copy));
+        if(!copy)return UI_STATUS_OUT_OF_MEMORY;
+        s->drag_layout=copy;s->drag_layout_capacity=s->panel_count;
+    }
+    ui_native_panel_t *copy=s->drag_layout;
+    memcpy(copy,s->panels,s->panel_count*sizeof(*copy));
+    ui_native_panel_t *placed=&copy[moving-s->panels];
+    uint64_t old_group=placed->tab_group;
+    if(anchor){
+        uint64_t next=s->next_tab_group;
+        ui_status_t status=join_panel_tab(copy,s->panel_count,&next,placed,&copy[anchor-s->panels]);
+        if(status!=UI_STATUS_OK)return status;
+        strcpy(s->drag_tab,anchor->id);
+    }else insert_panel_in_stack(copy,s->panel_count,placed,s->drag_region,y);
+    if(old_group&&old_group!=placed->tab_group)select_group_tab(copy,s->panel_count,old_group);
+    ui_rect_t result=panel_dock_rect(copy,s->panel_count,placed,area);
+    if(result.width>0&&result.height>0)*frame=result;
+    else{s->drag_region=UI_LAYOUT_REGION_NONE;s->drag_tab[0]=0;}
+    return UI_STATUS_OK;
+}
+
 ui_status_t ui_shell_begin_panel_drag(ui_shell_t *shell,const char *id)
 {
     ui_native_shell_t *s;if(!shell||!shell->native||!id||strlen(id)>63)return UI_STATUS_INVALID_ARGUMENT;s=shell->native;
     if(!layout_allowed(s)||!s->active)return UI_STATUS_CANCELLED;if(s->drag_active||s->split_active)return UI_STATUS_ALREADY_EXISTS;if(!find_panel(s,id))return UI_STATUS_NOT_FOUND;if(s->panel_count>512)return UI_STATUS_LIMIT_EXCEEDED;
-    s->drag_float=(ui_rect_t){20,14,320,240};
+    s->drag_float=(ui_rect_t){20,14,320,240};s->drag_window=NULL;s->drag_moved=FALSE;
     {ui_native_panel_t *panel=find_panel(s,id);if(panel->saved_float.width){s->drag_float.width=panel->saved_float.width;s->drag_float.height=panel->saved_float.height;}
      if(!s->offscreen){RECT frame;POINT at;HWND window=panel->floating&&panel->popup?panel->popup:panel->hwnd;
-       if(GetWindowRect(window,&frame)&&GetCursorPos(&at)){if(panel->floating){s->drag_float=(ui_rect_t){MulDiv(at.x-frame.left,96,(int)s->host->dpi),MulDiv(at.y-frame.top,96,(int)s->host->dpi),MulDiv(frame.right-frame.left,96,(int)s->host->dpi),MulDiv(frame.bottom-frame.top,96,(int)s->host->dpi)};}
+       s->preview_motion=ui_window_motion_enabled();
+       if(GetWindowRect(window,&frame)&&GetCursorPos(&at)){if(panel->floating){
+            BOOL full=FALSE;
+            if(IsWindowVisible(window)&&!(GetWindowLongPtrW(window,GWL_STYLE)&WS_CHILD)&&
+               SystemParametersInfoW(SPI_GETDRAGFULLWINDOWS,0,&full,0)&&full){
+                s->drag_window=window;s->drag_origin=frame;
+                s->drag_origin_dpi=panel->floating_dpi?panel->floating_dpi:s->host->dpi;
+            }
+            s->drag_float=(ui_rect_t){MulDiv(at.x-frame.left,96,(int)s->host->dpi),MulDiv(at.y-frame.top,96,(int)s->host->dpi),MulDiv(frame.right-frame.left,96,(int)s->host->dpi),MulDiv(frame.bottom-frame.top,96,(int)s->host->dpi)};}
         else{ScreenToClient(s->parent,&at);s->drag_float.x=MulDiv(at.x,96,(int)s->host->dpi)-panel->slot->frame_rect.x;s->drag_float.y=MulDiv(at.y,96,(int)s->host->dpi)-panel->slot->frame_rect.y;if(!panel->saved_float.width){s->drag_float.width=panel->slot->frame_rect.width;s->drag_float.height=panel->slot->frame_rect.height;}}}}}
-    (void)ui_host_hide_tooltip(s->host);s->drag_active=1;s->drag_region=UI_LAYOUT_REGION_NONE;strcpy(s->drag_id,id);if(!s->offscreen){s->gesture_focus=GetFocus();SetFocus(s->parent);SetCapture(s->parent);{POINT at;ui_rect_t preview;ui_layout_region_t region;GetCursorPos(&at);ScreenToClient(s->parent,&at);(void)ui_shell_update_panel_drag(shell,MulDiv(at.x,96,(int)s->host->dpi),MulDiv(at.y,96,(int)s->host->dpi),&preview,&region);}}return UI_STATUS_OK;
+    (void)ui_host_hide_tooltip(s->host);s->drag_active=1;s->drag_region=UI_LAYOUT_REGION_NONE;s->drag_tab[0]=0;strcpy(s->drag_id,id);
+    s->drag_waiting=FALSE;
+    if(!s->offscreen){
+        s->drag_waiting=GetCursorPos(&s->drag_press)&&ScreenToClient(s->parent,&s->drag_press);
+        s->gesture_focus=GetFocus();SetFocus(s->parent);SetCapture(s->parent);
+        SetCursor(LoadCursor(NULL,IDC_SIZEALL));
+    }
+    return UI_STATUS_OK;
 }
 ui_status_t ui_shell_update_panel_drag(ui_shell_t *shell,int x,int y,ui_rect_t *preview,ui_layout_region_t *region)
 {
-    ui_native_shell_t *s;ui_rect_t r;int width;if(!shell||!shell->native||!preview||!region)return UI_STATUS_INVALID_ARGUMENT;s=shell->native;
+    ui_native_shell_t *s;ui_rect_t r;ui_status_t status;if(!shell||!shell->native||!preview||!region)return UI_STATUS_INVALID_ARGUMENT;s=shell->native;
     if(!s->drag_active)return UI_STATUS_NOT_FOUND;if(!layout_allowed(s)||!s->active){(void)ui_shell_end_panel_drag(shell,0);return UI_STATUS_CANCELLED;}
-    s->drag_x=x;s->drag_y=y;s->drag_region=UI_LAYOUT_REGION_NONE;s->drag_tab[0]=0;r=(ui_rect_t){x-s->drag_float.x,y-s->drag_float.y,s->drag_float.width,s->drag_float.height};width=s->host->host_rect.width;
-    if(y>=0&&y<s->host->host_rect.height&&x>=0&&x<width){
-        if(x<width/4){s->drag_region=UI_LAYOUT_REGION_LEFT_SIDEBAR;r=(ui_rect_t){0,0,width/4,s->host->host_rect.height};}
-        else if(x>=width*3/4){s->drag_region=UI_LAYOUT_REGION_RIGHT_SIDEBAR;r=(ui_rect_t){width*3/4,0,width-width*3/4,s->host->host_rect.height};}}
-    if(y>=s->host->host_rect.height-s->host->host_rect.height/4&&y<s->host->host_rect.height&&x>=width/4&&x<width*3/4){s->drag_region=UI_LAYOUT_REGION_BOTTOM;r=(ui_rect_t){width/4,s->host->host_rect.height*3/4,width/2,s->host->host_rect.height-s->host->host_rect.height*3/4};}
-    {size_t i;for(i=0;i<s->panel_count;++i){ui_native_panel_t *p=&s->panels[i];ui_rect_t f=p->slot->frame_rect;if(!strcmp(p->id,s->drag_id)||p->floating||p->closed||!panel_tab_visible(p)||strlen(p->id)>63)continue;
-      if(x>=f.x&&x<f.x+f.width&&y>=f.y&&y<f.y+28){strcpy(s->drag_tab,p->id);s->drag_region=p->dock_region;r=f;break;}}}
+    s->drag_waiting=FALSE;s->drag_x=x;s->drag_y=y;r=(ui_rect_t){x-s->drag_float.x,y-s->drag_float.y,s->drag_float.width,s->drag_float.height};
+    status=project_dock_frame(s,x,y,&r);
+    if(status!=UI_STATUS_OK){(void)ui_shell_end_panel_drag(shell,0);return status;}
     *preview=r;*region=s->drag_region;
-    if(!s->offscreen){RECT px=logical_rect_to_pixels(&r,s->host->dpi);POINT at={px.left,px.top};int w=px.right-px.left,h=px.bottom-px.top,border=logical_to_pixels(3,s->host->dpi);HRGN outer,inner;
+    if(!s->offscreen){RECT px=logical_rect_to_pixels(&r,s->host->dpi);POINT at={px.left,px.top};HWND moving=live_drag_window(s);
         ClientToScreen(s->parent,&at);
-        if(!s->drag_preview){WNDCLASSW wc={0};wc.lpfnWndProc=drag_preview_proc;wc.hInstance=GetModuleHandleW(L"ui_framework.dll");wc.lpszClassName=L"UIFrameworkPanelDragPreview";if(RegisterClassW(&wc)||GetLastError()==ERROR_CLASS_ALREADY_EXISTS)s->drag_preview=CreateWindowExW(WS_EX_TRANSPARENT|WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW|WS_EX_TOPMOST,wc.lpszClassName,L"",WS_POPUP,at.x,at.y,w,h,GetAncestor(s->parent,GA_ROOT),NULL,wc.hInstance,NULL);}
-        if(s->drag_preview){outer=CreateRectRgn(0,0,w,h);inner=CreateRectRgn(border,border,w-border,h-border);CombineRgn(outer,outer,inner,RGN_DIFF);DeleteObject(inner);SetWindowLongPtrW(s->drag_preview,GWLP_USERDATA,(LONG_PTR)(s->drag_region!=UI_LAYOUT_REGION_NONE));SetWindowRgn(s->drag_preview,outer,TRUE);
-            SetWindowPos(s->drag_preview,HWND_TOPMOST,at.x,at.y,w,h,SWP_SHOWWINDOW|SWP_NOACTIVATE);}}
+        if(moving){
+            POINT origin={logical_to_pixels(x-s->drag_float.x,s->host->dpi),logical_to_pixels(y-s->drag_float.y,s->host->dpi)};
+            RECT old;ClientToScreen(s->parent,&origin);
+            if(GetWindowRect(moving,&old)&&(old.left!=origin.x||old.top!=origin.y)){
+                s->drag_moved=TRUE;
+                if(!SetWindowPos(moving,NULL,origin.x,origin.y,0,0,SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOZORDER)){
+                    if(s->drag_active)(void)ui_shell_end_panel_drag(shell,0);
+                    return UI_STATUS_PLATFORM_ERROR;
+                }
+                if(!s->drag_active)return UI_STATUS_CANCELLED;
+            }
+        }
+        if(!moving||s->drag_region!=UI_LAYOUT_REGION_NONE)show_drag_preview(s,at,px.right-px.left,px.bottom-px.top);
+        else hide_drag_preview(s);}
     return UI_STATUS_OK;
 }
 ui_status_t ui_shell_end_panel_drag(ui_shell_t *shell,int commit)
 {
-    ui_native_shell_t *s;ui_panel_layout_t v={0};char id[64];ui_status_t status=UI_STATUS_OK;
+    ui_native_shell_t *s;ui_panel_layout_t v={0};char id[64];ui_status_t status=UI_STATUS_OK;HWND moving;
     if(!shell||!shell->native)return UI_STATUS_INVALID_ARGUMENT;s=shell->native;if(!s->drag_active)return UI_STATUS_NOT_FOUND;
-    strcpy(id,s->drag_id);s->drag_active=0;if(s->drag_preview){DestroyWindow(s->drag_preview);s->drag_preview=NULL;}if(!s->offscreen&&GetCapture()==s->parent)ReleaseCapture();
-    if(commit){if(!layout_allowed(s)||!s->active)return UI_STATUS_CANCELLED;v.size=sizeof(v);status=ui_shell_get_panel_layout(shell,id,&v);if(status!=UI_STATUS_OK)return status;
+    if(s->drag_waiting)commit=0;
+    strcpy(id,s->drag_id);moving=live_drag_window(s);s->drag_active=0;
+    free(s->drag_layout);s->drag_layout=NULL;s->drag_layout_capacity=0;
+    if(s->drag_preview){
+        HINSTANCE module=(HINSTANCE)GetWindowLongPtrW(s->drag_preview,GWLP_HINSTANCE);
+        DestroyWindow(s->drag_preview);s->drag_preview=s->drag_outline=NULL;
+        if(module){UnregisterClassW(drag_outline_class,module);UnregisterClassW(drag_preview_class,module);}
+    }
+    if(!s->offscreen&&GetCapture()==s->parent)ReleaseCapture();
+    if(commit){if(!layout_allowed(s)||!s->active){status=UI_STATUS_CANCELLED;goto finished_drag;}v.size=sizeof(v);status=ui_shell_get_panel_layout(shell,id,&v);if(status!=UI_STATUS_OK)goto finished_drag;
         if(s->drag_tab[0]){status=ui_shell_dock_panel_tab(shell,id,s->drag_tab);goto finished_drag;}
         v.tab_group_id=0;v.tab_active=0;v.floating=s->drag_region==UI_LAYOUT_REGION_NONE;v.closed=v.collapsed=0;
-        if(!v.floating){size_t i,j,count=0,indices[512],insert=0;v.dock_region=s->drag_region;
-            for(i=0;i<s->panel_count;++i){ui_native_panel_t *p=&s->panels[i];if(!strcmp(p->id,id)||p->dock_region!=v.dock_region)continue;
-                j=count;while(j&&s->panels[indices[j-1]].order>p->order){indices[j]=indices[j-1];--j;}indices[j]=i;++count;}
-            for(i=0;i<count;++i){ui_native_panel_t *p=&s->panels[indices[i]];if(!p->floating&&!p->closed&&s->drag_y>=p->slot->frame_rect.y+p->slot->frame_rect.height/2)insert=i+1;}
-            for(i=0;i<count;++i)s->panels[indices[i]].order=(int)(i+(i>=insert));v.order=(int)insert;
+        if(!v.floating){ui_native_panel_t *p=find_panel(s,id);
+            if(s->panel_count>512){status=UI_STATUS_LIMIT_EXCEEDED;goto finished_drag;}
+            if(moving){RECT r=s->drag_origin;int dpi=(int)s->drag_origin_dpi;v.dpi=s->drag_origin_dpi;
+                v.floating_rect=(ui_rect_t){MulDiv(r.left,96,dpi),MulDiv(r.top,96,dpi),MulDiv(r.right-r.left,96,dpi),MulDiv(r.bottom-r.top,96,dpi)};}
+            insert_panel_in_stack(s->panels,s->panel_count,p,s->drag_region,s->drag_y);
+            s->layout_enabled=1;p->saved_float=v.floating_rect;p->saved_dpi=v.dpi;p->positioned=0;
+            status=layout_changed(s);goto finished_drag;
         }
-        else{POINT p={logical_to_pixels(s->drag_x-s->drag_float.x,s->host->dpi),logical_to_pixels(s->drag_y-s->drag_float.y,s->host->dpi)};if(!s->offscreen)ClientToScreen(s->parent,&p);v.dpi=s->host->dpi;v.floating_rect=(ui_rect_t){MulDiv(p.x,96,(int)v.dpi),MulDiv(p.y,96,(int)v.dpi),s->drag_float.width,s->drag_float.height};}
+        else if(!moving){POINT p={logical_to_pixels(s->drag_x-s->drag_float.x,s->host->dpi),logical_to_pixels(s->drag_y-s->drag_float.y,s->host->dpi)};if(!s->offscreen)ClientToScreen(s->parent,&p);v.dpi=s->host->dpi;v.floating_rect=(ui_rect_t){MulDiv(p.x,96,(int)v.dpi),MulDiv(p.y,96,(int)v.dpi),s->drag_float.width,s->drag_float.height};}
         status=ui_shell_set_panel_layout(shell,id,&v);
-    }finished_drag: if(s->gesture_focus&&s->active&&layout_allowed(s)&&IsWindowVisible(s->gesture_focus)&&IsWindowEnabled(s->gesture_focus))SetFocus(s->gesture_focus);s->gesture_focus=NULL;return status;
+    }
+finished_drag:
+    if((!commit||status!=UI_STATUS_OK)&&s->drag_moved&&live_drag_window(s)){
+        RECT r=s->drag_origin;
+        SetWindowPos(s->drag_window,NULL,r.left,r.top,r.right-r.left,r.bottom-r.top,SWP_NOACTIVATE|SWP_NOZORDER);
+    }
+    s->drag_window=NULL;s->drag_moved=FALSE;
+    if(s->gesture_focus&&s->active&&layout_allowed(s)&&IsWindowVisible(s->gesture_focus)&&IsWindowEnabled(s->gesture_focus))SetFocus(s->gesture_focus);s->gesture_focus=NULL;return status;
 }
 
 static void end_splitter(ui_native_shell_t *s,int commit)
@@ -286,19 +539,39 @@ ui_status_t ui_shell_begin_splitter_drag(ui_shell_t *shell,ui_layout_region_t re
     status=ui_shell_save_layout(shell,NULL,0,&n);if(status!=UI_STATUS_OK)return status;s->split_snapshot=malloc(n);if(!s->split_snapshot)return UI_STATUS_OUT_OF_MEMORY;
     status=ui_shell_save_layout(shell,s->split_snapshot,n,&n);if(status!=UI_STATUS_OK){free(s->split_snapshot);s->split_snapshot=NULL;return status;}
     s->split_bytes=n;s->split_active=1;s->split_region=region;s->split_id[0]=0;if(id)strcpy(s->split_id,id);
-    s->gesture_focus=GetFocus();SetFocus(s->parent);SetCapture(s->parent);return UI_STATUS_OK;
+    s->gesture_focus=GetFocus();SetFocus(s->parent);SetCapture(s->parent);
+    SetCursor(LoadCursor(NULL,id||region==UI_LAYOUT_REGION_BOTTOM?IDC_SIZENS:IDC_SIZEWE));return UI_STATUS_OK;
+}
+static int panel_drag_started(const ui_native_shell_t *s,LPARAM position)
+{
+    return !s->drag_waiting||abs(GET_X_LPARAM(position)-s->drag_press.x)>=GetSystemMetrics(SM_CXDRAG)||
+           abs(GET_Y_LPARAM(position)-s->drag_press.y)>=GetSystemMetrics(SM_CYDRAG);
 }
 static LRESULT CALLBACK layout_subclass(HWND window,UINT message,WPARAM wp,LPARAM lp,UINT_PTR subclass,DWORD_PTR data)
 {
     ui_native_shell_t *s=(ui_native_shell_t *)data;int handled=0;(void)subclass;
     if(message==WM_DISPLAYCHANGE||(message==WM_SETTINGCHANGE&&wp==SPI_SETWORKAREA))clamp_floating_windows(s);
-    if(s->drag_active||s->split_active){ui_dispatch_enter(s->host);
+    if(s->drag_active||s->split_active){
+        if(message==WM_SETCURSOR&&LOWORD(lp)==HTCLIENT){
+            SetCursor(LoadCursor(NULL,s->drag_active?IDC_SIZEALL:(s->split_id[0]||s->split_region==UI_LAYOUT_REGION_BOTTOM?IDC_SIZENS:IDC_SIZEWE)));
+            return TRUE;
+        }
+        ui_dispatch_enter(s->host);
         if(message==WM_MOUSEMOVE){int x=MulDiv((short)LOWORD(lp),96,(int)s->host->dpi),y=MulDiv((short)HIWORD(lp),96,(int)s->host->dpi);handled=1;
             if(!layout_allowed(s)||!s->active){if(s->drag_active)(void)ui_shell_end_panel_drag(&s->shell,0);if(s->split_active)end_splitter(s,0);}
-            else if(s->drag_active){ui_rect_t r;ui_layout_region_t region;(void)ui_shell_update_panel_drag(&s->shell,x,y,&r,&region);}
+            else if(s->drag_active){ui_rect_t r;ui_layout_region_t region;if(panel_drag_started(s,lp))(void)ui_shell_update_panel_drag(&s->shell,x,y,&r,&region);}
             else if(s->split_id[0]){ui_native_panel_t *p=find_panel(s,s->split_id);if(p)(void)ui_shell_resize_splitter(&s->shell,s->split_region,s->split_id,y-p->slot->frame_rect.y);}
-            else (void)ui_shell_resize_splitter(&s->shell,s->split_region,NULL,s->split_region==UI_LAYOUT_REGION_LEFT_SIDEBAR?x:s->split_region==UI_LAYOUT_REGION_BOTTOM?s->host->host_rect.height-y:s->host->host_rect.width-x);
-        }else if(message==WM_LBUTTONUP){handled=1;if(s->drag_active)(void)ui_shell_end_panel_drag(&s->shell,1);if(s->split_active)end_splitter(s,1);}
+            else {ui_rect_t side;if(ui_host_get_rect(s->host,s->split_region,&side)==UI_STATUS_OK){
+                int extent=s->split_region==UI_LAYOUT_REGION_BOTTOM?side.y+side.height-y:s->split_region==UI_LAYOUT_REGION_LEFT_SIDEBAR?x-side.x:side.x+side.width-x;
+                (void)ui_shell_resize_splitter(&s->shell,s->split_region,NULL,extent);
+            }}
+        }else if(message==WM_LBUTTONUP){handled=1;if(s->drag_active){
+            ui_rect_t preview;ui_layout_region_t region;
+            int x=MulDiv(GET_X_LPARAM(lp),96,(int)s->host->dpi),y=MulDiv(GET_Y_LPARAM(lp),96,(int)s->host->dpi);
+            if(!panel_drag_started(s,lp))(void)ui_shell_end_panel_drag(&s->shell,0);
+            else if(ui_shell_update_panel_drag(&s->shell,x,y,&preview,&region)==UI_STATUS_OK)
+                (void)ui_shell_end_panel_drag(&s->shell,1);
+        }if(s->split_active)end_splitter(s,1);}
         else if((message==WM_KEYDOWN&&wp==VK_ESCAPE)||message==WM_CANCELMODE||message==WM_CAPTURECHANGED){handled=1;if(s->drag_active)(void)ui_shell_end_panel_drag(&s->shell,0);if(s->split_active)end_splitter(s,0);}
         ui_dispatch_leave(s->host);
     }

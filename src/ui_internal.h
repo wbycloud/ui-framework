@@ -339,6 +339,7 @@ uint32_t ui_platform_get_dpi(void *native_parent);
 ui_status_t ui_platform_prepare_dpi(void);
 
 ui_status_t ui_layout_recompute(ui_host_t *host);
+ui_rect_t ui_layout_bottom_rect(ui_rect_t content, int extent);
 int ui_layout_region_valid(ui_layout_region_t region);
 void ui_shell_layout_changed(ui_host_t *host);
 int ui_shell_surface_bound(ui_host_t *host, const ui_surface_t *surface);

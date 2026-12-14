@@ -103,7 +103,11 @@ static ui_status_t UI_APP_CALL create(const ui_app_context_t *context,void **out
         return UI_STATUS_UNSUPPORTED;
 #endif
     }
-    {ui_layout_desc_t l={0};l.size=sizeof(l);l.left_sidebar_width=240;l.right_sidebar_width=300;l.left_sidebar_min_width=120;l.left_sidebar_max_width=400;l.right_sidebar_min_width=160;l.right_sidebar_max_width=500;l.collapsed_tag_width=28;l.main_min_width=300;status=ui_host_set_layout(context->host,&l);if(status!=UI_STATUS_OK){fprintf(stderr,"fixture %d status %d\n",__LINE__,status);return status;}}
+    {ui_layout_desc_t l={0};l.size=sizeof(l);l.left_sidebar_width=240;l.right_sidebar_width=300;l.left_sidebar_min_width=120;l.left_sidebar_max_width=400;l.right_sidebar_min_width=160;l.right_sidebar_max_width=500;l.collapsed_tag_width=28;l.main_min_width=300;
+#ifdef UI_FIXTURE_P2
+        l.status_bar_height=26;
+#endif
+        status=ui_host_set_layout(context->host,&l);if(status!=UI_STATUS_OK){fprintf(stderr,"fixture %d status %d\n",__LINE__,status);return status;}}
 #ifndef UI_FIXTURE_P2
     cmd.size=sizeof(cmd);cmd.title="API7 integration";cmd.handler=command;cmd.user_data=s;for(i=0;i<sizeof(commands)/sizeof(commands[0]);++i){cmd.id=commands[i];status=ui_host_register_command(context->host,&cmd);if(status!=UI_STATUS_OK){fprintf(stderr,"fixture %d status %d\n",__LINE__,status);return status;}}
 #else

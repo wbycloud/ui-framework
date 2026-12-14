@@ -25,9 +25,9 @@ static void group(const ui_menu_model_entry_t *entry,void *data)
  const char *names[]={"File","Edit","View","Tools","Cell","Layer","Help"};CHECK(group_count<7);if(group_count>=7)return;
  CHECK(!strcmp(entry->path,names[group_count++]));writer.json=&json;state_menu_group(entry,&writer);key=strstr(json.text,"\"key\":\"")+7;n=strcspn(key,"\"");snprintf(id,sizeof(id),"app-menu-%.*s",(int)n,key);
  p.size=sizeof(p);{ui_status_t status=ui_web_view_get_presentation(host->view,id,&p);if(status!=UI_STATUS_OK||!p.visible||p.text_overflow||strcmp(p.text_utf8,entry->title))fprintf(stderr,"Menu presentation id=%s dpi=%u status=%d visible=%d overflow=%d rect=%d,%d,%d,%d text=%s expected=%s\n",id,host->dpi,status,p.visible,p.text_overflow,p.rect.x,p.rect.y,p.rect.width,p.rect.height,p.text_utf8,entry->title);CHECK(status==UI_STATUS_OK&&p.visible&&!p.text_overflow&&!strcmp(p.text_utf8,entry->title));}free(json.text);}
-static int menu_click(ui_host_t *host,const char *id)
-{ui_element_presentation_t p={0};ui_input_event_t e={0};p.size=sizeof(p);if(ui_host_menu_get_item_presentation(host,id,&p)!=UI_STATUS_OK||!p.visible||!p.enabled)return 0;
- e.size=sizeof(e);e.kind=UI_INPUT_POINTER_DOWN;e.x=p.clip.x+3;e.y=p.clip.y+3;e.pointer_button=1;if(ui_host_menu_dispatch_input(host,&e)!=UI_STATUS_OK)return 0;e.kind=UI_INPUT_POINTER_UP;return ui_host_menu_dispatch_input(host,&e)==UI_STATUS_OK;}
+static ui_status_t menu_click(ui_host_t *host,const char *id)
+{ui_element_presentation_t p={0};ui_input_event_t e={0};p.size=sizeof(p);if(ui_host_menu_get_item_presentation(host,id,&p)!=UI_STATUS_OK||!p.visible||!p.enabled)return UI_STATUS_NOT_FOUND;
+ e.size=sizeof(e);e.kind=UI_INPUT_POINTER_DOWN;e.x=p.clip.x+3;e.y=p.clip.y+3;e.pointer_button=1;ui_status_t status=ui_host_menu_dispatch_input(host,&e);if(status)return status;e.kind=UI_INPUT_POINTER_UP;return ui_host_menu_dispatch_input(host,&e);}
 static BOOL CALLBACK controls(HWND w,LPARAM data){wchar_t name[80];(void)data;GetClassNameW(w,name,80);
  if(!_wcsicmp(name,L"Edit")||!_wcsicmp(name,L"Button")||!_wcsicmp(name,L"SysTreeView32")||!_wcsicmp(name,L"SysListView32"))++forbidden;return TRUE;}
 static unsigned operations(ui_app_instance_info_t *info){const char *json=NULL,*p;unsigned n=0;
@@ -41,23 +41,23 @@ static void screenshot(HWND window,const wchar_t *path)
  SelectObject(dc,old);DeleteObject(bitmap);DeleteDC(dc);}
 int wmain(int argc,wchar_t **argv)
 {
- host_window_t host={0};HWND root;uint64_t first,second;ui_app_instance_info_t a={0},b={0};ui_menu_popup_desc_t menu={0};ui_input_event_t e={0};ui_element_presentation_t p={0};int i,j;
+  host_window_t host={0};HWND root;uint64_t first,second;ui_app_instance_info_t a={0},b={0};ui_menu_popup_desc_t menu={0};ui_input_event_t e={0};ui_element_presentation_t p={0};int i,j;
  const int sizes[]={1920,1280,800,640},heights[]={1080,720,600,480};const uint32_t dpis[]={96,144,192};if(argc<2)return 2;CHECK(ui_framework_initialize()==UI_STATUS_OK);
  if(GetEnvironmentVariableW(L"UI_FEATURE_PAINT_TRACE",NULL,0)){paint_enter=SetWindowsHookExW(WH_CALLWNDPROC,feature_enter,NULL,GetCurrentThreadId());paint_leave=SetWindowsHookExW(WH_CALLWNDPROCRET,feature_leave,NULL,GetCurrentThreadId());CHECK(paint_enter&&paint_leave);}
  root=create_host(&host,GetModuleHandleW(NULL));CHECK(root!=NULL);if(!root)return 1;ShowWindow(root,SW_SHOW);
  open_path(&host,argv[1]);pump();first=ui_workspace_active(host.workspace);open_path(&host,argv[1]);pump();second=ui_workspace_active(host.workspace);
  CHECK(first&&second&&first!=second);if(!first||!second){fprintf(stderr,"%s\n",ui_workspace_last_error(host.workspace));return 1;}
  CHECK(get_instance(&host,first,&a)&&get_instance(&host,second,&b));MoveWindow(root,30,30,1920,1080,TRUE);pump();group_count=0;CHECK(ui_host_visit_menu(b.host,"",group,&host)==UI_STATUS_OK&&group_count==7);
- menu.size=sizeof(menu);menu.path="Edit";menu.anchor.size=sizeof(menu.anchor);CHECK(ui_host_show_menu(b.host,&menu)==UI_STATUS_OK);CHECK(menu_click(b.host,"feature.menu.1"));CHECK(operations(&b)==1&&operations(&a)==0);
+ menu.size=sizeof(menu);menu.path="Edit";menu.anchor.size=sizeof(menu.anchor);CHECK(ui_host_show_menu(b.host,&menu)==UI_STATUS_OK);CHECK(menu_click(b.host,"feature.menu.1")==UI_STATUS_PERMISSION_DENIED);CHECK(operations(&b)==0&&operations(&a)==0);
  CHECK(ui_host_show_menu(b.host,&menu)==UI_STATUS_OK);CHECK(ui_workspace_activate(host.workspace,first)==UI_STATUS_OK);layout(&host);CHECK(ui_web_view_flush(host.view,64)==UI_STATUS_OK);pump();p.size=sizeof(p);CHECK(ui_host_menu_get_presentation(b.host,"close",&p)==UI_STATUS_NOT_FOUND);
- /* Normal Web dispatch reserves Ctrl+O for the application and executes once. */
- e.size=sizeof(e);e.kind=UI_INPUT_KEY_DOWN;e.key_code='O';e.modifiers=UI_INPUT_MODIFIER_CONTROL;CHECK(ui_web_view_dispatch_input(host.view,&e)==UI_STATUS_OK);pump();CHECK(operations(&a)==1);
+ /* Program input cannot execute the application's protected shortcut. */
+ CHECK(!ui_host_dispatch_shortcut(a.host,'O',UI_INPUT_MODIFIER_CONTROL,0));pump();CHECK(operations(&a)==0);
  {MSG key={0};key.hwnd=root;key.wParam=VK_MENU;key.message=WM_SYSKEYDOWN;CHECK(host_menu_key(&host,&key));key.message=WM_SYSKEYUP;CHECK(host_menu_key(&host,&key));p.size=sizeof(p);CHECK(ui_host_menu_get_presentation(a.host,"close",&p)==UI_STATUS_OK);key.message=WM_KEYDOWN;key.wParam=VK_ESCAPE;CHECK(host_menu_key(&host,&key));key.message=WM_KEYUP;CHECK(host_menu_key(&host,&key));}
  if(paint_enter)feature_idle("after-original-instance-menu-chain");
  for(i=0;i<4;++i)for(j=0;j<3;++j){MoveWindow(root,30,30,sizes[i],heights[i],TRUE);pump();host.dpi=dpis[j];layout(&host);pump();
   p.size=sizeof(p);CHECK(ui_web_view_get_presentation(host.view,"tool-more",&p)==UI_STATUS_OK);if(sizes[i]<=800)CHECK(p.visible&&p.enabled);
   if(p.visible){CHECK(click(host.view,"tool-more"));pump();for(int n=0;n<6;++n){ui_element_presentation_t down={0};down.size=sizeof(down);if(ui_host_menu_get_presentation(a.host,"down",&down)!=UI_STATUS_OK||!down.enabled)break;
-    e.kind=UI_INPUT_POINTER_DOWN;e.x=down.clip.x+3;e.y=down.clip.y+3;e.pointer_button=1;e.modifiers=0;CHECK(ui_host_menu_dispatch_input(a.host,&e)==UI_STATUS_OK);e.kind=UI_INPUT_POINTER_UP;CHECK(ui_host_menu_dispatch_input(a.host,&e)==UI_STATUS_OK);}
+    e.size=sizeof(e);e.kind=UI_INPUT_POINTER_DOWN;e.x=down.clip.x+3;e.y=down.clip.y+3;e.pointer_button=1;e.modifiers=0;CHECK(ui_host_menu_dispatch_input(a.host,&e)==UI_STATUS_OK);e.kind=UI_INPUT_POINTER_UP;CHECK(ui_host_menu_dispatch_input(a.host,&e)==UI_STATUS_OK);}
    CHECK(ui_host_menu_get_item_presentation(a.host,"feature.tool.12",&p)==UI_STATUS_OK&&p.visible&&p.enabled);CHECK(ui_host_close_menu(a.host)==UI_STATUS_OK);}}
  host.dpi=96;MoveWindow(root,30,30,1600,1000,TRUE);pump();layout(&host);pump();if(argc>2)screenshot(root,argv[2]);
  if(paint_enter){InvalidateRect(host.web_hwnd,NULL,FALSE);pump();{unsigned positive=0;for(unsigned k=0;k<observed_count;++k)positive+=observed[k].queued+observed[k].sent;CHECK(positive>0);fprintf(stderr,"FEATURE_POSITIVE actual-paint=%u\n",positive);}feature_idle("after-original-size-DPI-overflow-chain");}

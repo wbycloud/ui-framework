@@ -20,6 +20,8 @@
 typedef struct component_page {
     uint64_t parent, first, total, request, parent_index, ancestor;
     size_t bytes; uint64_t used;
+    size_t requested_rows, first_column, requested_columns;
+    uint32_t query_dpi;
     ui_component_batch_t *batch;
     int expanded, pending;
     struct component_page *next;
@@ -69,8 +71,9 @@ struct ui_component {
     ui_web_view_t *view;
     int visible, dirty, rendering, again, width, height, modal, focused;
     ui_dialog_layout_t dialog_layout;
-    int *field_heights;
+    struct field_geometry { int height, width; ui_field_placement_t placement; } *field_geometry;
     ui_status_t presentation_status;
+    uint64_t presentation_revision;
     ui_status_t resource_status;
     uint32_t dpi;
     void *dialog_window, *previous_focus;
@@ -228,7 +231,7 @@ static void free_description(ui_component_t *c)
         for(j=0;j<f->option_count;++j)free((void *)f->options[j]);free((void *)f->options);
         if(c->option_labels[i]){for(j=0;j<f->option_count;++j)free(c->option_labels[i][j]);free(c->option_labels[i]);}
         free_cell(&c->values[i]);free_cell(&c->drafts[i]);}
-    free(c->columns);free(c->fields);free(c->values);free(c->drafts);free(c->field_heights);
+    free(c->columns);free(c->fields);free(c->values);free(c->drafts);free(c->field_geometry);
     free((void *)c->desc.commands.select);free((void *)c->desc.commands.edit);
     free((void *)c->desc.commands.rename);free((void *)c->desc.commands.context_menu);
     free((void *)c->desc.commands.submit);free((void *)c->desc.commands.cancel);
@@ -259,8 +262,8 @@ ui_status_t ui_component_register(ui_host_t *host,const ui_component_desc_t *d,u
     c->fields=(ui_field_desc_t *)calloc(d->field_count?d->field_count:1,sizeof(*c->fields));
     c->values=(ui_cell_t *)calloc(d->field_count?d->field_count:1,sizeof(*c->values));
     c->drafts=(ui_cell_t *)calloc(d->field_count?d->field_count:1,sizeof(*c->drafts));
-    c->field_heights=(int *)calloc(d->field_count?d->field_count:1,sizeof(int));
-    if(!c->columns||!c->fields||!c->values||!c->drafts||!c->field_heights)goto failed;
+    c->field_geometry=calloc(d->field_count?d->field_count:1,sizeof(*c->field_geometry));
+    if(!c->columns||!c->fields||!c->values||!c->drafts||!c->field_geometry)goto failed;
     for(i=0;i<d->column_count;++i){const ui_column_desc_t *f=&d->columns[i];
         if(f->size<sizeof(*f)||!f->id||!*f->id||strlen(f->id)>32||f->width<0||f->kind<UI_VALUE_TEXT||f->kind>UI_VALUE_GROUP){status=UI_STATUS_INVALID_ARGUMENT;goto failed;}
         c->columns[i]=*f;c->columns[i].id=c->columns[i].title=NULL;c->desc.column_count=i+1;
@@ -318,6 +321,7 @@ static ui_status_t request_rows(ui_component_t *c,uint64_t parent,uint64_t first
     memset(&q,0,sizeof(q));q.size=sizeof(q);q.kind=UI_QUERY_ROWS;q.parent_id=parent;q.first=first;q.count=count;
     q.first_column=first_column;q.column_count=column_count;q.component_generation=c->generation;q.request_id=p->request;q.dpi=c->view?c->view->dpi:c->host->dpi;
     q.sort_column=c->sort_column;q.sort_direction=c->sort_direction;
+    p->requested_rows=count;p->first_column=first_column;p->requested_columns=column_count;p->query_dpi=q.dpi;
     ui_dispatch_enter(c->host);c->desc.source(c,&q,c->desc.user_data);ui_dispatch_leave(c->host);return UI_STATUS_OK;
 }
 ui_status_t ui_component_query(ui_component_t *c,uint64_t parent,uint64_t first,size_t count,size_t first_column,size_t column_count)
@@ -329,21 +333,36 @@ ui_status_t ui_component_query(ui_component_t *c,uint64_t parent,uint64_t first,
 }
 static size_t viewport_row_budget(size_t columns)
 {return (900-columns*5)/(columns*2+6);}
-static ui_status_t query_viewport(ui_component_t *c,uint64_t first,size_t column,int viewport_height)
+static ui_status_t fit_viewport(ui_component_t *c,uint64_t first,size_t column,int viewport_height,int reuse_range)
 {
     size_t columns=0;int64_t used=0;int height=viewport_height>0?viewport_height:c->height>64?c->height-64:0;ui_rect_t rows;
-    c->buffered=1;c->first=first;c->first_column=column;
-    c->render_column=column?column-1:0;
+    size_t render_column=column?column-1:0;
+    uint64_t page_first=c->desc.kind==UI_COMPONENT_TREE?0:(first>2?first-2:0);
     while(column+columns<c->desc.column_count&&used<c->width){used+=c->columns[column+columns].width;++columns;}
     if(column+columns<c->desc.column_count)++columns;
-    if(column)++columns;c->column_count=columns;
+    if(column)++columns;
     if(viewport_height<=0&&c->view&&ui_web_view_get_element_rect(c->view,"rows",&rows)==UI_STATUS_OK&&rows.height>0)height=rows.height;
-    c->visible_count=(size_t)((height+c->desc.row_height-1)/c->desc.row_height)+2+(size_t)(first<2?first:2);
-    if(c->visible_count<4)c->visible_count=4;
-    {size_t budget=viewport_row_budget(columns);if(c->visible_count>budget)c->visible_count=budget;}
-    if(c->visible_count>128)c->visible_count=128;
-    return request_rows(c,0,c->desc.kind==UI_COMPONENT_TREE?0:(first>2?first-2:0),c->visible_count,c->render_column,columns);
+    size_t count=(size_t)((height+c->desc.row_height-1)/c->desc.row_height)+2+(size_t)(first<2?first:2);
+    if(count<4)count=4;
+    {size_t budget=viewport_row_budget(columns);if(count>budget)count=budget;}
+    if(count>128)count=128;
+    c->buffered=1;c->first=first;c->first_column=column;c->render_column=render_column;
+    c->column_count=columns;c->visible_count=count;
+    if(reuse_range){
+        component_page_t *p=page(c,0,0);
+        if(p&&p->first==page_first&&p->requested_rows==count&&p->first_column==render_column&&
+           p->requested_columns==columns&&p->query_dpi==c->view->dpi){
+            if(p->pending)return UI_STATUS_OK;
+            /* Removals shrink the batch without changing the original query. */
+            uint64_t remaining=p->total>page_first?p->total-page_first:0;
+            size_t required_rows=remaining<count?(size_t)remaining:count;
+            if(p->batch&&p->batch->first==page_first&&p->batch->row_count>=required_rows)return UI_STATUS_OK;
+        }
+    }
+    return request_rows(c,0,page_first,count,render_column,columns);
 }
+static ui_status_t query_viewport(ui_component_t *c,uint64_t first,size_t column,int viewport_height)
+{return fit_viewport(c,first,column,viewport_height,0);}
 #include "component_columns.inc"
 ui_status_t ui_component_submit(ui_component_t *c,const ui_component_batch_t *batch)
 {
@@ -612,7 +631,8 @@ static void render_component(ui_component_t *c)
         uj_add(&json,"{\"id\":");uj_string(&json,f->id);uj_add(&json,",\"title\":");uj_string(&json,f->title);
         uj_add(&json,",\"unit\":");uj_string(&json,f->unit);uj_add(&json,",\"group\":");uj_string(&json,f->group);
         uj_add(&json,",\"help\":");uj_string(&json,f->help);
-        uj_fmt(&json,",\"height\":%d,\"kind\":%d,\"flags\":%u,\"value\":",c->field_heights[i]?c->field_heights[i]:98,f->kind,c->drafts[i].flags);
+        uj_fmt(&json,",\"placement\":%d,\"controlWidth\":%d",c->field_geometry[i].placement,c->field_geometry[i].width);
+        uj_fmt(&json,",\"height\":%d,\"kind\":%d,\"flags\":%u,\"value\":",c->field_geometry[i].height?c->field_geometry[i].height:98,f->kind,c->drafts[i].flags);
         if(f->kind==UI_VALUE_STYLE){ui_status_t status=cell_preview(c,&c->drafts[i]);if(status!=UI_STATUS_OK)c->resource_status=status;}
         json_cell(&json,&c->drafts[i]);
         if(c->drafts[i].image_id)(void)ui_image_get_info(c->host,c->drafts[i].image_id,&image);
@@ -626,6 +646,7 @@ static void render_component(ui_component_t *c)
     uj_fmt(&json,",\"capabilityForm\":%s,\"draftConflicts\":%zu",c->form?"true":"false",form_conflicts(c));
     uj_fmt(&json,",\"dark\":%s,\"loading\":%s,\"modal\":%s,\"visible\":%s,\"inputAllowed\":%s}",c->host->menu_dark?"true":"false",root&&root->pending?"true":"false",c->modal?"true":"false",c->visible?"true":"false",c->host->app_active&&!c->host->dispatch_blocked&&(!c->host->modal_component||c->host->modal_component==c)?"true":"false");
     c->presentation_status=json.failed?UI_STATUS_LIMIT_EXCEEDED:ui_web_view_post_json(c->view,json.data);
+    if(c->presentation_status==UI_STATUS_OK)++c->presentation_revision;
     free(json.data);release_previews(c,0);
     c->rendering=0;ui_dispatch_leave(c->host);if(c->again){c->again=0;render_component(c);}
 }
@@ -754,14 +775,18 @@ void ui_components_layout(ui_host_t *host)
 {
     ui_component_t *c;for(c=host->components;c;c=c->next)if(c->slot){ui_rect_t rect;
         if(ui_content_slot_get_rect(c->slot,&rect)==UI_STATUS_OK&&(rect.width!=c->width||rect.height!=c->height||c->dpi!=c->view->dpi)){
+            int width_only=c->desc.kind==UI_COMPONENT_TABLE&&c->height==rect.height&&c->dpi==c->view->dpi;
             cancel_column_resize(c,0);c->width=rect.width;c->height=rect.height;c->dpi=c->view->dpi;
-            if(c->desc.source)(void)query_viewport(c,c->first,c->first_column,0);render_component(c);}}
+            uint64_t before=c->presentation_revision;
+            if(c->desc.source)(void)fit_viewport(c,c->first,c->first_column,0,width_only);
+            /* A synchronous table source can already have drawn this size in submit. */
+            if(!width_only||c->presentation_revision==before||c->presentation_status!=UI_STATUS_OK)render_component(c);}}
 }
 static int dialog_initial_height(const ui_component_t *c)
 {
     size_t i;int height=24+28+16+24;
-    for(i=0;i<c->desc.field_count;++i){const ui_field_desc_t *f=&c->fields[i];int h=(f->flags&UI_VALUE_MULTILINE)?(c->field_heights[i]?c->field_heights[i]:98):28;
-        height+=24+h+8;if(*f->help)height+=36;if(*f->unit)height+=20;if(c->drafts[i].error&&*c->drafts[i].error)height+=24;}
+    for(i=0;i<c->desc.field_count;++i){const ui_field_desc_t *f=&c->fields[i];int h=(f->flags&UI_VALUE_MULTILINE)?(c->field_geometry[i].height?c->field_geometry[i].height:98):28;
+        height+=(c->field_geometry[i].placement==UI_FIELD_INLINE?0:24)+h+8;if(*f->help)height+=36;if(*f->unit)height+=20;if(c->drafts[i].error&&*c->drafts[i].error)height+=24;}
     return height>32767?32767:height;
 }
 ui_status_t ui_component_get_dialog_layout(const ui_component_t *c,ui_dialog_layout_t *out)
@@ -795,11 +820,25 @@ ui_status_t ui_component_set_dialog_layout(ui_component_t *c,const ui_dialog_lay
         status=ui_web_view_resize(c->view,resolved.preferred_width,resolved.preferred_height,c->dpi);if(status!=UI_STATUS_OK)return status;c->width=resolved.preferred_width;c->height=resolved.preferred_height;render_component(c);}
     return UI_STATUS_OK;
 }
+ui_status_t ui_component_set_field_placement(ui_component_t *c,const char *id,ui_field_placement_t placement,int control_width)
+{
+    if(!c||!id||(c->desc.kind!=UI_COMPONENT_FORM&&c->desc.kind!=UI_COMPONENT_DIALOG)||
+       placement<UI_FIELD_AUTO||placement>UI_FIELD_STACKED||control_width<0||control_width>32767)
+        return UI_STATUS_INVALID_ARGUMENT;
+    for(size_t i=0;i<c->desc.field_count;++i){
+        if(strcmp(c->fields[i].id,id))continue;
+        c->field_geometry[i].placement=placement;
+        c->field_geometry[i].width=control_width;
+        render_component(c);
+        return UI_STATUS_OK;
+    }
+    return UI_STATUS_NOT_FOUND;
+}
 ui_status_t ui_component_set_field_layout(ui_component_t *c,const ui_field_layout_t *layout)
 {
     size_t i;if(!c||!layout||layout->size<sizeof(*layout)||!layout->id||layout->visible_rows<0||layout->visible_rows>100||layout->height<0||layout->height>32767||(layout->height&&layout->height<42)||(c->desc.kind!=UI_COMPONENT_FORM&&c->desc.kind!=UI_COMPONENT_DIALOG))return UI_STATUS_INVALID_ARGUMENT;
     for(i=0;i<c->desc.field_count;++i)if(!strcmp(c->fields[i].id,layout->id)){if(c->fields[i].kind!=UI_VALUE_TEXT||!(c->fields[i].flags&UI_VALUE_MULTILINE))return UI_STATUS_INVALID_ARGUMENT;
-        c->field_heights[i]=layout->height?layout->height:layout->visible_rows?(layout->visible_rows==1?42:layout->visible_rows*19+22):0;ui_menus_hide_component_tooltip(c->host,c);render_component(c);return UI_STATUS_OK;}
+        c->field_geometry[i].height=layout->height?layout->height:layout->visible_rows?(layout->visible_rows==1?42:layout->visible_rows*19+22):0;ui_menus_hide_component_tooltip(c->host,c);render_component(c);return UI_STATUS_OK;}
     return UI_STATUS_NOT_FOUND;
 }
 #if defined(_WIN32) && (defined(UI_FRAMEWORK_ENABLE_LIGHT_WEB) || defined(UI_FRAMEWORK_HAS_WEBVIEW2))

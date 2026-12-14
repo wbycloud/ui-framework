@@ -121,6 +121,13 @@ static int fit_sidebar(int *width, int minimum, int shortage)
     return shortage - reduction;
 }
 
+ui_rect_t ui_layout_bottom_rect(ui_rect_t content, int extent)
+{
+    int limit = content.height > 120 ? content.height - 120 : content.height / 2;
+    int height = clamp_dimension(extent, limit);
+    return (ui_rect_t){content.x, content.y + content.height - height, content.width, height};
+}
+
 ui_status_t ui_layout_recompute(ui_host_t *host)
 {
     ui_surface_t *surface;
@@ -235,8 +242,7 @@ ui_status_t ui_layout_recompute(ui_host_t *host)
     host->layout_rects[UI_LAYOUT_REGION_MAIN].x = left_width;
     host->layout_rects[UI_LAYOUT_REGION_MAIN].y = content_top;
     host->layout_rects[UI_LAYOUT_REGION_MAIN].width = content_width;
-    host->bottom_rect=(ui_rect_t){left_width,content_bottom,content_width,0};
-    if(host->bottom_height>0){int height=clamp_dimension(host->bottom_height,content_height>120?content_height-120:content_height/2);host->bottom_rect.y-=height;host->bottom_rect.height=height;}
+    host->bottom_rect = ui_layout_bottom_rect((ui_rect_t){left_width,content_top,content_width,content_height},host->bottom_height);
     host->layout_rects[UI_LAYOUT_REGION_MAIN].height = content_height-host->bottom_rect.height;
 
     host->layout_rects[UI_LAYOUT_REGION_RIGHT_SIDEBAR].x =

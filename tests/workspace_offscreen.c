@@ -43,11 +43,17 @@ int wmain(int argc,wchar_t **argv)
     CHECK(ui_component_get_presentation(tree,"tree-label-1",&p)==UI_STATUS_OK&&p.visible);
     e.kind=UI_INPUT_POINTER_UP;e.pointer_button=2;e.x=p.clip.x+3;e.y=p.clip.y+3;
     CHECK(ui_component_dispatch_input(tree,&e)==UI_STATUS_OK);
-    CHECK(ui_host_menu_get_item_presentation(a.host,"node.dialog",&p)==UI_STATUS_OK&&p.visible);
+    CHECK(ui_host_menu_get_item_presentation(a.host,"node.dialog",&p)==UI_STATUS_NOT_FOUND);
     CHECK(ui_host_close_menu(a.host)==UI_STATUS_OK);e.kind=UI_INPUT_TEXT;
-    CHECK(ui_workspace_invoke(w,first,"demo.dialog","{}",&request)==UI_STATUS_OK);CHECK(ui_component_get_presentation(dialog,"field-name",&p)==UI_STATUS_OK&&p.focused);
+    CHECK(ui_workspace_invoke(w,first,"demo.dialog","{}",&request)==UI_STATUS_PERMISSION_DENIED&&!request);
+    CHECK(ui_component_show_dialog(dialog)==UI_STATUS_OK);
+    CHECK(ui_component_get_presentation(dialog,"field-name",&p)==UI_STATUS_OK&&p.focused);
     CHECK(ui_component_dispatch_input(form,&e)==UI_STATUS_CANCELLED);CHECK(click(dialog,"field-name"));CHECK(ui_component_dispatch_input(dialog,&e)==UI_STATUS_OK);
-    CHECK(click(dialog,"submit"));CHECK(ui_component_get_state(dialog,&state)==UI_STATUS_INVALID_ARGUMENT);state.size=sizeof(state);
+    CHECK(ui_component_get_presentation(dialog,"field-name",&p)==UI_STATUS_OK&&strstr(p.text_utf8,"headless 草稿"));
+    CHECK(ui_component_get_presentation(dialog,"submit",&p)==UI_STATUS_OK&&p.visible);
+    (void)click(dialog,"submit");CHECK(ui_component_get_state(dialog,&state)==UI_STATUS_INVALID_ARGUMENT);state.size=sizeof(state);
+    CHECK(ui_component_get_state(dialog,&state)==UI_STATUS_OK&&state.modal);
+    CHECK(ui_component_close_dialog(dialog)==UI_STATUS_OK);
     CHECK(ui_component_get_state(dialog,&state)==UI_STATUS_OK&&!state.modal);
     CHECK(ui_component_query(table,0,99900,12,12,4)==UI_STATUS_OK);CHECK(ui_component_get_state(table,&state)==UI_STATUS_OK&&state.total_count==100000&&state.rendered_nodes<1024);
     printf("Offscreen actual DOM=%zu cached rows=%zu columns=%zu\n",state.rendered_nodes,state.row_count,state.column_count);
@@ -55,8 +61,9 @@ int wmain(int argc,wchar_t **argv)
     {worker_input_t post={w,first};worker=CreateThread(NULL,0,post_worker,&post,0,NULL);CHECK(worker!=NULL);WaitForSingleObject(worker,INFINITE);CloseHandle(worker);{ui_status_t status=ui_workspace_flush(w,1);CHECK(status==UI_STATUS_OK||status==UI_STATUS_CANCELLED);
      for(int n=0;!events&&n<1024;++n){status=ui_workspace_flush(w,1);CHECK(status==UI_STATUS_OK||status==UI_STATUS_CANCELLED);}}
      CHECK(events==1);}
-    CHECK(ui_workspace_invoke(w,first,"demo.close_refuse","{}",&request)==UI_STATUS_OK);CHECK(ui_workspace_close(w,first,UI_APP_CLOSE_TAB)==UI_STATUS_CANCELLED);CHECK(ui_workspace_count(w)==2);
-    CHECK(ui_workspace_invoke(w,first,"demo.close_allow","{}",&request)==UI_STATUS_OK);CHECK(ui_workspace_close_all(w)==UI_STATUS_OK);
+    CHECK(ui_workspace_invoke(w,first,"demo.close_refuse","{}",&request)==UI_STATUS_PERMISSION_DENIED&&!request);
+    CHECK(ui_workspace_invoke(w,first,"demo.close_allow","{}",&request)==UI_STATUS_PERMISSION_DENIED&&!request);
+    CHECK(ui_workspace_count(w)==2&&ui_workspace_close_all(w)==UI_STATUS_OK);
     {ULONGLONG end=GetTickCount64()+5000;while(ui_workspace_count(w)&&GetTickCount64()<end){ui_workspace_poll(w);SwitchToThread();}}
     CHECK(ui_workspace_count(w)==0&&GetModuleHandleW(L"framework_features_app.dll")==NULL);CHECK(ui_workspace_post_event(w,first,"test.event","{}") ==UI_STATUS_OK);ui_workspace_poll(w);CHECK(events==1);
     CHECK(ui_workspace_open(w,path,&reopen)==UI_STATUS_OK&&reopen>second);CHECK(ui_workspace_close_all(w)==UI_STATUS_OK);

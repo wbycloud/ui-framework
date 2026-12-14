@@ -29,6 +29,19 @@ static int lw_grapheme(lw_node_t *n,const wchar_t *wide,int position,int directi
 }
 static int lw_line_height(lw_view_t *view,lw_node_t *n)
 {return lw_pixel(n->style.font_size+6,view->dpi);}
+/* Single-line text, IME, hit testing and the caret must share an origin.
+   Keep the historical inset for controls without author-specified padding. */
+static ui_rect_t lw_text_box(const lw_node_t *n)
+{
+    if (n->kind==4) return n->viewport;
+    ui_rect_t box=n->rect;
+    int left=(n->style.padding_set&8)?n->style.padding[3]+n->style.border:5;
+    int right=(n->style.padding_set&2)?n->style.padding[1]+n->style.border:7;
+    int top=max(n->style.border,(box.height-n->style.font_size-5)/2);
+    box.x+=left; box.width=max(0,box.width-left-right);
+    box.y+=top; box.height=max(0,box.height-top-n->style.border);
+    return box;
+}
 static void lw_text_position(lw_view_t *view,lw_node_t *n,int *x,int *y)
 {
     wchar_t *w=lw_wide(n->value);int first=0,i,line=0;HDC dc;SCRIPT_STRING_ANALYSIS a;HGDIOBJ old;
@@ -45,7 +58,8 @@ static void lw_caret(lw_view_t *view)
     if(!view->hwnd||GetFocus()!=view->hwnd||view->focused<0)return;
     n=&view->nodes[view->focused];DestroyCaret();
     if(!lw_input(n)||n->disabled||!n->visible)return;
-    lw_text_position(view,n,&x,&y);width=lw_pixel(n->kind==4?n->viewport.width:n->rect.width-12,view->dpi);height=lw_pixel(n->kind==4?n->viewport.height:n->rect.height-8,view->dpi);
+    ui_rect_t box=lw_text_box(n);
+    lw_text_position(view,n,&x,&y);width=lw_pixel(box.width,view->dpi);height=lw_pixel(box.height,view->dpi);
     if(!view->text_scrolling){
         if(x-n->text_scroll_x>=width)n->text_scroll_x=x-width+lw_pixel(2,view->dpi);
         if(x<n->text_scroll_x)n->text_scroll_x=x;
@@ -53,8 +67,8 @@ static void lw_caret(lw_view_t *view)
         if(y<n->text_scroll_y)n->text_scroll_y=y;
         if(n->text_scroll_x<0)n->text_scroll_x=0;if(n->text_scroll_y<0)n->text_scroll_y=0;
         if(n->kind==4){n->scroll_x=MulDiv(n->text_scroll_x,96,(int)view->dpi);n->scroll_y=MulDiv(n->text_scroll_y,96,(int)view->dpi);}}
-    point.x=lw_pixel(n->kind==4?n->viewport.x:n->rect.x+5,view->dpi)+x-n->text_scroll_x;
-    point.y=lw_pixel(n->kind==4?n->viewport.y:n->rect.y+4,view->dpi)+y-n->text_scroll_y;
+    point.x=lw_pixel(box.x,view->dpi)+x-n->text_scroll_x;
+    point.y=lw_pixel(box.y,view->dpi)+y-n->text_scroll_y;
     if(x-n->text_scroll_x<0||x-n->text_scroll_x>=width||y-n->text_scroll_y<0||y-n->text_scroll_y+lw_line_height(view,n)>height)return;
     CreateCaret(view->hwnd,NULL,lw_pixel(1,view->dpi),lw_line_height(view,n));SetCaretPos(point.x,point.y);ShowCaret(view->hwnd);
     imc=ImmGetContext(view->hwnd);if(imc){COMPOSITIONFORM cf={0};CANDIDATEFORM candidate={0};
@@ -138,23 +152,26 @@ static void lw_text_pointer(lw_view_t *view,int index,int x,int y,int dragging)
     if(index<0)return;n=&view->nodes[index];if(!lw_input(n)||n->disabled)return;
     if(!dragging){view->dragging=1;if(view->hwnd)SetCapture(view->hwnd);}
     w=lw_wide(n->value);if(!w)return;
-    line=(lw_pixel(y-(n->kind==4?n->viewport.y:n->rect.y+4),view->dpi)+n->text_scroll_y)/lw_line_height(view,n);
+    ui_rect_t box=lw_text_box(n);
+    line=(lw_pixel(y-box.y,view->dpi)+n->text_scroll_y)/lw_line_height(view,n);
     for(i=0;w[i]&&line>0;++i)if(w[i]==L'\n'){--line;start=i+1;}
     end=start;while(w[end]&&w[end]!=L'\n')++end;
     dc=GetDC(view->hwnd);old=n->font?SelectObject(dc,n->font):NULL;a=lw_shape(dc,w+start,end-start);
-    if(a){ScriptStringXtoCP(a,lw_pixel(x-(n->kind==4?n->viewport.x:n->rect.x+5),view->dpi)+n->text_scroll_x,&cp,&trailing);ScriptStringFree(&a);}
+    if(a){ScriptStringXtoCP(a,lw_pixel(x-box.x,view->dpi)+n->text_scroll_x,&cp,&trailing);ScriptStringFree(&a);}
     if(cp<0)cp=0;if(cp+trailing>end-start){cp=end-start;trailing=0;}
     n->caret=start+cp+trailing;if(!dragging&&!(view->event_modifiers&UI_INPUT_MODIFIER_SHIFT))n->anchor=n->caret;
     if(old)SelectObject(dc,old);ReleaseDC(view->hwnd,dc);free(w);view->text_scrolling=0;lw_layout(view);
 }
-static void lw_text_paint(lw_view_t *view,lw_node_t *n,HDC dc,RECT rect)
+static void lw_text_paint(lw_view_t *view,lw_node_t *n,HDC dc)
 {
     const char *display=!*n->value && !*n->composition && n->placeholder?n->placeholder:n->value;
     wchar_t *w=lw_wide(display);int start=0,end=0,line=0,sel_a=n->anchor<n->caret?n->anchor:n->caret,sel_b=n->anchor>n->caret?n->anchor:n->caret;
-    int saved=0;
-    int height=lw_line_height(view,n),x=rect.left+lw_pixel(5,view->dpi)-n->text_scroll_x,y=rect.top+lw_pixel(4,view->dpi)-n->text_scroll_y;
-    if(n->kind==4){saved=SaveDC(dc);rect=lw_pixel_rect(view,n->viewport);IntersectClipRect(dc,rect.left,rect.top,rect.right,rect.bottom);x=rect.left-n->text_scroll_x;y=rect.top-n->text_scroll_y;}
-    if(!w){if(saved)RestoreDC(dc,saved);return;}if(n->font)SelectObject(dc,n->font);SetTextColor(dc,lw_rgb(n->style.color));
+    RECT rect=lw_pixel_rect(view,lw_text_box(n));
+    int height=lw_line_height(view,n),x=rect.left-n->text_scroll_x,y=rect.top-n->text_scroll_y;
+    if(!w)return;
+    int saved=SaveDC(dc);
+    IntersectClipRect(dc,rect.left,rect.top,rect.right,rect.bottom);
+    if(n->font)SelectObject(dc,n->font);SetTextColor(dc,lw_rgb(n->style.color));
     do{SCRIPT_STRING_ANALYSIS a;end=start;while(w[end]&&w[end]!=L'\n')++end;
         a=lw_shape(dc,w+start,end-start);if(a){int a_sel=sel_a>start?sel_a-start:0,b_sel=sel_b<end?sel_b-start:end-start;
             if(a_sel>end-start)a_sel=end-start;if(b_sel<0)b_sel=0;if(b_sel<a_sel)b_sel=a_sel;

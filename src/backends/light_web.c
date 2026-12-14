@@ -19,6 +19,7 @@
 #include <windowsx.h>
 #include <imm.h>
 #include <usp10.h>
+#include "../platform/win32_motion.h"
 
 #define LW_MAX_NODES 1024
 #define LW_EVENTS 15
@@ -74,6 +75,8 @@ typedef struct lw_node {
     char oninput[LW_ATTR_CAP];
     char value[LW_TEXT_CAP];
     char *placeholder;
+    uint32_t subject_rules[(LW_MAX_RULES + 31) / 32];
+    int subjects_ready;
     lw_style_t style;
     unsigned fade_from;
     ULONGLONG fade_start;
@@ -89,6 +92,7 @@ typedef struct lw_node {
     uint64_t image;
     HFONT font;
     int measured_text_width, measured_text_height, measured_text_valid;
+    SIZE wrapped_extent;
     int font_size, font_weight, font_family, font_italic;
     uint32_t font_dpi;
     JSValue object;
@@ -147,6 +151,7 @@ typedef struct lw_view {
     BOOL motion_enabled;
     int palette_changed;
     UINT_PTR motion_timer;
+    ULONGLONG layout_time;
     int trace_enabled;
     char trace_phase[64];
     uint64_t trace_layouts,trace_paints,trace_nodes,trace_area;
@@ -198,7 +203,7 @@ static int lw_uid_index(const lw_view_t *,unsigned);
 static void lw_scroll_cancel(lw_view_t *,int);
 static int lw_hit(const lw_view_t *view, int x, int y);
 static int lw_disabled(const lw_view_t *,int);
-static void lw_text_paint(lw_view_t *, lw_node_t *, HDC, RECT);
+static void lw_text_paint(lw_view_t *, lw_node_t *, HDC);
 static void lw_text_free(lw_node_t *);
 static void lw_caret(lw_view_t *);
 static int lw_text_key(lw_view_t *, const ui_input_event_t *);
@@ -397,6 +402,8 @@ static ui_status_t lw_apply_style(lw_style_t *style, char *text)
                 if (status != UI_STATUS_OK) return status;
                 if (width) { style->width = number; style->width_percent = percent; }
                 else { style->height = number; style->height_percent = percent; }
+            } else if (!strcmp(key,"text-overflow") && !strcmp(value,"ellipsis")) {
+                /* Single-line nowrap painting uses DT_END_ELLIPSIS. */
             } else if (_stricmp(key, "overflow-y") == 0 || _stricmp(key, "overflow-x") == 0 || _stricmp(key, "overflow") == 0) {
                 int scrolling;
                 if (!strcmp(value, "auto") || !strcmp(value, "scroll")) scrolling = 1;
@@ -617,12 +624,13 @@ static int lw_has_class(const char *classes, const char *name)
     return 0;
 }
 
-static int lw_matches_piece(lw_view_t *view, int index, const char *piece)
+static int lw_matches_piece(lw_view_t *view, int index, const char *piece, int static_only)
 {
     char token[128]; const char *start = piece; lw_node_t *node = &view->nodes[index];
     while (*piece) {
         char kind = *piece;
         size_t length;
+        if (static_only && kind == ':') return 1;
         if (kind == '#' || kind == '.' || kind == ':') ++piece;
         start = piece;
         while (*piece && *piece != '#' && *piece != '.' && *piece != ':') ++piece;
@@ -657,7 +665,7 @@ static int lw_matches(lw_view_t *view, int index, const lw_rule_t *rule)
         if (*subject=='#') { if(strcmp(node->id,subject+1))return 0; }
         else if (*subject=='.') { if(!*node->classes || !lw_has_class(node->classes,subject+1))return 0; }
         else if ((!view->restricted || strcmp(subject,"*")) && _stricmp(node->tag,subject)) return 0;
-    } else if (!lw_matches_piece(view,index,subject)) return 0;
+    } else if (!lw_matches_piece(view,index,subject,0)) return 0;
     if (!rule->subject_offset) return 1;
     memcpy(copy,rule->selector,(size_t)rule->subject_offset);
     start=copy+rule->subject_offset;
@@ -665,7 +673,7 @@ static int lw_matches(lw_view_t *view, int index, const lw_rule_t *rule)
         end = start; while (end > copy && isspace((unsigned char)end[-1])) --end;
         *end = 0; start = end; while (start > copy && !isspace((unsigned char)start[-1])) --start;
         index = view->nodes[index].parent;
-        while (index >= 0 && !lw_matches_piece(view,index,start)) index = view->nodes[index].parent;
+        while (index >= 0 && !lw_matches_piece(view,index,start,0)) index = view->nodes[index].parent;
         if (index < 0) return 0;
     }
     return 1;
@@ -832,7 +840,7 @@ static void lw_compute_style(lw_view_t *view, int index)
     int can_fade = node->visible && node->style.background_kind==LW_BG_SOLID && node->style.transition_ms;
     unsigned old_background = node->style.background;
     unsigned old_ink = node->style.color;
-    ULONGLONG now = node->fade_start ? GetTickCount64() : 0;
+    ULONGLONG now = view->layout_time;
     unsigned displayed = node->fade_start ? lw_background_at(node,now) : old_background;
     int r, child;
     char declarations[LW_ATTR_CAP];
@@ -854,8 +862,21 @@ static void lw_compute_style(lw_view_t *view, int index)
     }
     if(node->disabled)node->style.color=0x8e969f;
     if(view->restricted)ld_style_defaults(view,index);
+    /* Controlled pages have a fixed stylesheet. Only reject rules whose
+       subject cannot match this tag/id/class. Ancestors, pseudo states, media
+       queries and cascade order are still evaluated at every layout. */
+    if (!view->restricted && !node->subjects_ready) {
+        memset(node->subject_rules,0,sizeof(node->subject_rules));
+        for (r=0; r<view->rule_count; ++r) {
+            const lw_rule_t *rule=&view->rules[r];
+            if (lw_matches_piece(view,index,rule->selector+rule->subject_offset,1))
+                node->subject_rules[r/32]|=1u<<(r%32);
+        }
+        node->subjects_ready=1;
+    }
     /* Stable specificity order; equal specificity retains source ordering. */
     for (r = 0; r < view->rule_count; ++r) {
+            if (node->subjects_ready && !(node->subject_rules[r/32] & (1u<<(r%32)))) continue;
             lw_rule_t *rule = &view->rules[r];
             if ((rule->motion_only && !view->motion_enabled) || view->width < rule->min_width ||
                 view->width > rule->max_width || !lw_matches(view,index,rule)) continue;
@@ -884,9 +905,9 @@ static void lw_compute_style(lw_view_t *view, int index)
         !node->style.transition_ms || node->style.background_kind!=LW_BG_SOLID || node->disabled || !view->motion_enabled)
         node->fade_start = 0;
     else if (old_background != node->style.background) {
-        node->fade_from=displayed; node->fade_start=now ? now : GetTickCount64();
+        node->fade_from=displayed; node->fade_start=now;
         if (!view->motion_timer && view->hwnd && IsWindowVisible(view->hwnd))
-            view->motion_timer=SetTimer(view->hwnd,0x4c57,16,NULL);
+            view->motion_timer=SetTimer(view->hwnd,0x4c57,USER_TIMER_MINIMUM,NULL);
     } else if(node->fade_start && now-node->fade_start >= (unsigned)node->style.transition_ms) node->fade_start=0;
     if (!node->visible) memset(&node->rect,0,sizeof(node->rect));
     if (!node->font || node->font_size != node->style.font_size ||
@@ -991,11 +1012,18 @@ static void lw_layout_node(lw_view_t *view, int index, ui_rect_t rect, ui_rect_t
          if(wide){do{end=start;while(wide[end]&&wide[end]!=L'\n')++end;GetTextExtentPoint32W(dc,wide+start,end-start,&extent);if(MulDiv(extent.cx,96,(int)view->dpi)>node->content_width)node->content_width=MulDiv(extent.cx,96,(int)view->dpi);if(!wide[end])break;start=end+1;}while(1);free(wide);}if(old)SelectObject(dc,old);ReleaseDC(view->hwnd,dc);}}
     node->bar_x=node->bar_y=0;
     for(int pass=0;pass<2;++pass){
+        int had_y=node->bar_y,had_x=node->bar_x;
         if(node->kind<2&&node->first_child<0&&*node->text&&(node->style.scroll||node->style.scroll_x)){
+            if(lw_auto_wrap(node) && node->measured_text_valid && node->measured_text_width==inner.width){
+                node->content_height=MulDiv(node->wrapped_extent.cy,96,(int)view->dpi);
+                node->content_width=MulDiv(node->wrapped_extent.cx,96,(int)view->dpi);
+            }else{
             wchar_t *wide=lw_wide(node->text);HDC dc=GetDC(view->hwnd);HGDIOBJ old=node->font?SelectObject(dc,node->font):NULL;RECT measured={0,0,lw_pixel(inner.width,view->dpi),0};
             if(wide){DrawTextW(dc,wide,-1,&measured,DT_CALCRECT|DT_NOPREFIX|(node->style.nowrap?DT_SINGLELINE:DT_WORDBREAK));node->content_height=MulDiv(measured.bottom,96,(int)view->dpi);node->content_width=MulDiv(measured.right,96,(int)view->dpi);free(wide);}if(old)SelectObject(dc,old);ReleaseDC(view->hwnd,dc);}
+        }
         if(!node->bar_y&&node->style.scroll&&node->content_height>inner.height){node->bar_y=1;inner.width=inner.width>12?inner.width-12:0;}
         if(!node->bar_x&&node->style.scroll_x&&node->content_width>inner.width){node->bar_x=1;inner.height=inner.height>12?inner.height-12:0;}
+        if(had_y==node->bar_y && had_x==node->bar_x)break;
     }
     node->viewport=inner;axis=node->style.row?inner.width:inner.height;
     remaining = axis > fixed ? axis - fixed : 0;
@@ -1087,6 +1115,8 @@ static int lw_wrapped_height(lw_view_t *view,int index,HDC dc,int *changed)
                     node->measured_text_valid=0;
                     if(old&&old!=HGDI_ERROR&&DrawTextW(dc,text,-1,&measured,DT_CALCRECT|DT_NOPREFIX|DT_WORDBREAK)){
                         node->measured_text_width=width;
+                        node->wrapped_extent.cx=measured.right;
+                        node->wrapped_extent.cy=measured.bottom;
                         node->measured_text_height=(int)(((int64_t)measured.bottom*96+view->dpi-1)/view->dpi);
                         node->measured_text_valid=1;
                     }
@@ -1123,6 +1153,7 @@ static void lw_layout(lw_view_t *view)
     if (view->layout_depth) return;
     if(view->trace_enabled){lw_trace(view,0);QueryPerformanceCounter(&start);}
     ++view->layout_depth;
+    view->layout_time=ui_motion_ms();
     if (view->restricted) ld_layout(view);
     else if (view->root >= 0) {
         view->has_wrapped_text=0;lw_compute_style(view,view->root);lw_hide_interaction(view);
@@ -1301,8 +1332,10 @@ static JSValue lw_dom_set(JSContext *ctx, JSValueConst object, JSValueConst valu
     if (index < 0) return JS_ThrowReferenceError(ctx,"removed element");
     node = &view->nodes[index];
     if (property == LW_PROP_DISABLED || property == LW_PROP_READONLY) {
-        if (property == LW_PROP_DISABLED) node->disabled = JS_ToBool(ctx,value);
-        else node->readonly = JS_ToBool(ctx,value); view->dirty = 1; return JS_UNDEFINED;
+        int *flag = property == LW_PROP_DISABLED ? &node->disabled : &node->readonly;
+        int flag_value = JS_ToBool(ctx,value);
+        if (*flag != flag_value) { *flag = flag_value; view->dirty = 1; }
+        return JS_UNDEFINED;
     }
     text = JS_ToCString(ctx,value); if (!text) return JS_EXCEPTION;
     if(property==LW_PROP_PLACEHOLDER){
@@ -1335,6 +1368,7 @@ static JSValue lw_dom_set(JSContext *ctx, JSValueConst object, JSValueConst valu
         }
         node->first_child = -1;
     }
+    if (property == LW_PROP_ID || property == LW_PROP_CLASS) node->subjects_ready=0;
     if(property==LW_PROP_VALUE)BR1_WRITE(view,node,"before-dom-value");
     strcpy(destination,text); JS_FreeCString(ctx,text);
     if(property==LW_PROP_VALUE)BR1_WRITE(view,node,"dom-value");
@@ -1932,7 +1966,7 @@ static void lw_hover(lw_view_t *view,int hit)
 static void lw_paint(lw_view_t *view, HDC dc, RECT client, uint32_t *pixels, int stride)
 {
     int i;
-    ULONGLONG now=GetTickCount64();
+    ULONGLONG now=ui_motion_ms();
     LARGE_INTEGER start={0},end;
     if(view->trace_enabled){lw_trace(view,0);QueryPerformanceCounter(&start);}
     if(view->restricted)QueryPerformanceCounter(&start);
@@ -1949,6 +1983,15 @@ static void lw_paint(lw_view_t *view, HDC dc, RECT client, uint32_t *pixels, int
         rect = lw_pixel_rect(view,node->rect); clip = lw_pixel_rect(view,node->clip);
         if (!RectVisible(dc,&clip)) continue;
         saved = SaveDC(dc); IntersectClipRect(dc,clip.left,clip.top,clip.right,clip.bottom);
+        /* A grid checkbox keeps its whole button hit area and focus outline.
+           Inset its paint only, without creating a third node for every cell. */
+        if (node->kind==2 && lw_has_class(node->classes,"check-hit")) {
+            int side=min(lw_pixel(15,view->dpi),min(rect.right-rect.left,rect.bottom-rect.top));
+            rect.left+=(rect.right-rect.left-side)/2;
+            rect.top+=(rect.bottom-rect.top-side)/2;
+            rect.right=rect.left+side;
+            rect.bottom=rect.top+side;
+        }
         int filled=node->style.background_kind==LW_BG_SOLID ||
                    (node->kind==2 && node->style.background_kind==LW_BG_UNSET);
         if (filled || node->style.border) {
@@ -1980,7 +2023,7 @@ static void lw_paint(lw_view_t *view, HDC dc, RECT client, uint32_t *pixels, int
             lw_form_mark(dc,pixels,stride,rect,clip,LW_FOLDER,node->style.color);
         else if(lw_has_class(node->classes,"ui-chevron-down"))
             lw_form_mark(dc,pixels,stride,rect,clip,LW_CHEVRON_DOWN,node->style.color);
-        if (lw_input(node)) lw_text_paint(view,node,dc,rect);
+        if (lw_input(node)) lw_text_paint(view,node,dc);
         if (node->kind == 5 && node->image) ui_image_draw(view->host,node->image,dc,&rect,node->disabled);
         if (view->restricted && ld_paint_text(view,i,dc)) {}
         else if (node->kind < 3 && *node->text) {
@@ -2033,7 +2076,7 @@ static LRESULT lw_wnd_inner(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
     }
     if (view == NULL) return DefWindowProcW(hwnd, message, wp, lp);
     if (message==WM_TIMER && view->motion_timer && wp==view->motion_timer) {
-        ULONGLONG now=GetTickCount64();
+        ULONGLONG now=ui_motion_ms();
         int pending=0;
         for (int i=0;i<view->node_count;++i) {
             lw_node_t *node=&view->nodes[i];

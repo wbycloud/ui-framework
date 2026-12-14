@@ -221,6 +221,13 @@ typedef struct ui_field_layout {
     int visible_rows, height;
 } ui_field_layout_t;
 UI_API ui_status_t ui_component_set_field_layout(ui_component_t *, const ui_field_layout_t *);
+/* FORM/DIALOG. AUTO uses the responsive label placement. A control width of
+ * zero fills the available space; positive logical pixels are clamped to fit. */
+typedef enum ui_field_placement {
+    UI_FIELD_AUTO = 0, UI_FIELD_INLINE, UI_FIELD_STACKED
+} ui_field_placement_t;
+UI_API ui_status_t ui_component_set_field_placement(ui_component_t *, const char *id,
+    ui_field_placement_t placement, int control_width);
 UI_API ui_status_t ui_component_show_dialog(ui_component_t *);
 UI_API ui_status_t ui_component_close_dialog(ui_component_t *);
 /* Uses existing menu registrations matching menu_path, with item identity. */

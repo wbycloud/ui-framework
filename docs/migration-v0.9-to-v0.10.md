@@ -18,6 +18,10 @@
 
 v1结构仍只接受read效果及固定read scope。C2/v2处理原人工UI来源及UNKNOWN，P4提供受控事务/撤销，P5及通用助手在同一目录和业务执行器上工作。received、持久化接纳、确认、发送、终态和最终保存分别处理，恢复只展示记录。接口及应用矩阵见当前能力合同。
 
+### 桌面表单与布局
+
+已有 FORM 和 DIALOG 会使用框架的自适应排版。仅在需要固定排列时调用 [`ui_component_set_field_placement`](dialog-layout.md)。直接使用静态库的 Windows 工程需链接 `dwmapi.lib`，使用 CMake 的 `ui_framework` 目标会自动传递该依赖。采用新函数时请同步更新头文件、导入库及 DLL。使用示例见 [dialog_layout](../examples/dialog_layout/main.c)。
+
 ## 首批A+B历史范围（2026-10-22）
 
 当时只新增capability.h及严格JSON/Schema/JCS最小读链，未包含AI Service、写入事务或五维护示例完整迁移。原只读结构、调用ID、引用和错误合同继续适用于v1层。该阶段结果及未完成事项按原日期保留。[首批验收](validation/xuanshu-p2ab-validation.md)

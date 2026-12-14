@@ -236,6 +236,36 @@ TRANSACTION_FORWARD(transaction_commit, transaction_commit)
 TRANSACTION_FORWARD(transaction_rollback, transaction_rollback)
 TRANSACTION_FORWARD(transaction_undo, transaction_undo)
 
+static COLORREF workspace_color(uint32_t rgba)
+{
+    return RGB(rgba>>24,rgba>>16,rgba>>8);
+}
+
+static void paint_empty_workspace(HDC dc, RECT rect, const ui_theme_info_t *theme, uint32_t dpi, const ui_host_t *host)
+{
+    wchar_t *heading=wide_text(ui_language_text(host,"此应用没有独立视图"));
+    wchar_t *hint=wide_text(ui_language_text(host,"应用已加载，可从菜单切换或关闭标签。"));
+    if(!heading||!hint){free(heading);free(hint);return;}
+    HFONT title=CreateFontW(-MulDiv(20,dpi,96),0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,
+                            OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Microsoft YaHei UI");
+    HFONT body=CreateFontW(-MulDiv(13,dpi,96),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,
+                           OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Microsoft YaHei UI");
+    int saved=SaveDC(dc),gap=MulDiv(10,dpi,96);
+    InflateRect(&rect,-min(rect.right/8,MulDiv(24,dpi,96)),0);
+    RECT h=rect,b=rect;
+    UINT flags=DT_CENTER|DT_NOPREFIX|DT_WORDBREAK;
+    SetBkMode(dc,TRANSPARENT);
+    SelectObject(dc,title); DrawTextW(dc,heading,-1,&h,flags|DT_CALCRECT);
+    SelectObject(dc,body); DrawTextW(dc,hint,-1,&b,flags|DT_CALCRECT);
+    int y=max(0,(rect.bottom-h.bottom-b.bottom-gap)/2);
+    rect.top=y+h.bottom+gap; SetTextColor(dc,workspace_color(theme->muted_text_rgba));
+    DrawTextW(dc,hint,-1,&rect,flags);
+    rect.top=y; SelectObject(dc,title); SetTextColor(dc,workspace_color(theme->text_rgba));
+    DrawTextW(dc,heading,-1,&rect,flags);
+    RestoreDC(dc,saved); DeleteObject(body); DeleteObject(title);
+    free(hint);free(heading);
+}
+
 static LRESULT CALLBACK container_proc(HWND hwnd, UINT message,
                                        WPARAM wp, LPARAM lp)
 {
@@ -248,11 +278,12 @@ static LRESULT CALLBACK container_proc(HWND hwnd, UINT message,
         PAINTSTRUCT ps;HDC dc=message==WM_PAINT?BeginPaint(hwnd,&ps):(HDC)wp;
         RECT rect;GetClientRect(hwnd,&rect);ui_theme_info_t theme={0};theme.size=sizeof(theme);
         if(p->context.host)(void)ui_host_get_theme(p->context.host,&theme);
-        int dark=theme.effective==UI_THEME_DARK;HBRUSH brush=CreateSolidBrush(dark?RGB(32,32,32):RGB(247,247,248));
+        HBRUSH brush=CreateSolidBrush(theme.background_rgba?workspace_color(theme.background_rgba):GetSysColor(COLOR_WINDOW));
         FillRect(dc,&rect,brush);DeleteObject(brush);
         if(message!=WM_ERASEBKGND&&p->context.host&&!p->context.host->surfaces&&!p->context.host->web_views&&!p->context.host->components&&!GetWindow(hwnd,GW_CHILD)){
-            SetBkMode(dc,TRANSPARENT);SetTextColor(dc,dark?RGB(212,212,212):RGB(85,85,85));rect.left+=24;rect.top+=24;
-            DrawTextW(dc,L"当前应用未提供业务视图；可使用助手查看已注册的只读能力。",-1,&rect,DT_LEFT|DT_TOP|DT_WORDBREAK);
+            uint32_t dpi=96;
+            (void)ui_host_get_dpi(p->context.host,&dpi);
+            paint_empty_workspace(dc,rect,&theme,dpi,p->context.host);
         }
         if(message==WM_PAINT)EndPaint(hwnd,&ps);return message==WM_ERASEBKGND?1:0;
     }

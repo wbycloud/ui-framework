@@ -61,6 +61,6 @@ static void lw_scroll_paint(lw_view_t *v,lw_node_t *n,HDC dc,uint32_t *pixels,in
         InflateRect(&r,a?-1:-inset,a?-inset:-1);
         if(pixels)lw_round_box(dc,pixels,stride,r,lw_pixel_rect(v,track),inset,0,0,1,color);
         else{HBRUSH brush=CreateSolidBrush(lw_rgb(color));FillRect(dc,&r,brush);DeleteObject(brush);}
-        if(v->scroll_focus==(int)(n-v->nodes)){InflateRect(&r,-1,-1);DrawFocusRect(dc,&r);}
+        if(v->keyboard_focus&&v->scroll_axis==a&&!n->style.outline&&v->scroll_focus==(int)(n-v->nodes)){InflateRect(&r,-1,-1);DrawFocusRect(dc,&r);}
     }
 }

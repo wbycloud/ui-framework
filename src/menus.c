@@ -6,6 +6,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <imm.h>
+#include "platform/win32_motion.h"
 #endif
 #ifdef UI_FRAMEWORK_ENABLE_LIGHT_WEB
 #include "ui_framework/light_web.h"
@@ -308,10 +309,11 @@ static ui_status_t create_popup(ui_host_t *host,ui_menu_popup_t *parent,ui_menu_
     ui_menu_popup_t *p=NULL;ui_light_web_config_t config={0};ui_status_t status;
     p=(ui_menu_popup_t *)calloc(1,sizeof(*p));if(!p)return UI_STATUS_OUT_OF_MEMORY;p->host=host;p->parent=parent;
 #ifdef _WIN32
-    if(host->native_parent){WNDCLASSW wc={0};wc.lpfnWndProc=popup_proc;wc.hInstance=GetModuleHandleW(L"ui_framework.dll");wc.lpszClassName=L"UIFrameworkRegisteredMenu4";
+    if(host->native_parent){WNDCLASSW wc={0};wc.style=CS_DROPSHADOW;wc.lpfnWndProc=popup_proc;wc.hInstance=GetModuleHandleW(L"ui_framework.dll");wc.lpszClassName=L"UIFrameworkRegisteredMenu4";
         wc.hCursor=LoadCursorW(NULL,MAKEINTRESOURCEW(32512));if(!RegisterClassW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS){free(p);return UI_STATUS_PLATFORM_ERROR;}
-        p->window=CreateWindowExW(WS_EX_TOOLWINDOW,wc.lpszClassName,L"",WS_POPUP|WS_BORDER,0,0,1,1,GetAncestor((HWND)host->native_parent,GA_ROOT),NULL,wc.hInstance,p);
-        if(!p->window){free(p);return UI_STATUS_PLATFORM_ERROR;}}
+        p->window=CreateWindowExW(WS_EX_TOOLWINDOW,wc.lpszClassName,L"",WS_POPUP,0,0,1,1,GetAncestor((HWND)host->native_parent,GA_ROOT),NULL,wc.hInstance,p);
+        if(!p->window){free(p);return UI_STATUS_PLATFORM_ERROR;}
+        ui_window_system_frame((HWND)p->window,TRUE);}
 #endif
     config.size=sizeof(config);config.parent_hwnd=p->window;p->backend=ui_light_web_backend_create(&config);
     p->view=p->backend?ui_web_view_create(host,p->backend):NULL;if(p->view){p->view->semantic_action=popup_semantic;p->view->semantic_data=p;}status=p->view?ui_web_view_set_message_callback(p->view,popup_message,p):UI_STATUS_OUT_OF_MEMORY;

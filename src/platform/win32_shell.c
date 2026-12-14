@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <commctrl.h>
 #include <windowsx.h>
+#include "win32_motion.h"
 
 #include <stdint.h>
 #include <limits.h>
@@ -107,8 +108,16 @@ struct ui_native_shell {
     size_t panel_capacity;
     int layout_enabled, drag_active, drag_x, drag_y;
     char drag_id[64];
+    ui_native_panel_t *drag_layout;
+    size_t drag_layout_capacity;
     ui_layout_region_t drag_region;
-    HWND drag_preview;
+    HWND drag_preview, drag_outline;
+    HWND drag_window;
+    RECT drag_origin;
+    POINT drag_press;
+    uint32_t drag_origin_dpi;
+    BOOL drag_waiting, drag_moved, preview_docked, preview_motion;
+    ui_window_fade_t preview_fade;
     ui_rect_t drag_float;
     int split_active;
     ui_layout_region_t split_region;
@@ -125,10 +134,11 @@ struct ui_native_shell {
 static HFONT create_font_for_dpi(uint32_t dpi);
 static RECT logical_rect_to_pixels(const ui_rect_t *logical, uint32_t dpi);
 static int logical_to_pixels(int value, uint32_t dpi);
+static void sync_drag_preview_theme(ui_native_shell_t *shell);
 static ui_status_t web_shell_reflow(ui_native_shell_t *shell);
 static void close_popup(ui_native_panel_t *panel);
 static void update_native_slot(ui_content_slot_t *slot);
-static ui_rect_t panel_dock_rect(ui_native_shell_t *, ui_native_panel_t *, ui_rect_t);
+static ui_rect_t panel_dock_rect(const ui_native_panel_t *, size_t, const ui_native_panel_t *, ui_rect_t);
 static void position_panel(ui_native_shell_t *, ui_native_panel_t *, HWND);
 static LRESULT CALLBACK layout_subclass(HWND,UINT,WPARAM,LPARAM,UINT_PTR,DWORD_PTR);
 static void end_splitter(ui_native_shell_t *,int);
@@ -219,7 +229,7 @@ static LRESULT CALLBACK panel_subclass_proc(HWND hwnd, UINT message,
     size_t index;
     (void)subclass_id;
     if(message==WM_GETMINMAXINFO)for(index=0;index<shell->panel_count;++index)if(shell->panels[index].hwnd==hwnd&&shell->panels[index].floating){MINMAXINFO *limits=(MINMAXINFO *)l_param;limits->ptMinTrackSize.x=logical_to_pixels(160,shell->panels[index].floating_dpi);limits->ptMinTrackSize.y=logical_to_pixels(120,shell->panels[index].floating_dpi);return 0;}
-    if(message==WM_LBUTTONDOWN&&shell->layout_enabled&&(short)HIWORD(l_param)<logical_to_pixels(28,shell->host->dpi)){
+    if(message==WM_LBUTTONDOWN&&!shell->web_chrome&&shell->layout_enabled&&(short)HIWORD(l_param)<logical_to_pixels(28,shell->host->dpi)){
         for(index=0;index<shell->panel_count;++index)if(shell->panels[index].hwnd==hwnd){(void)ui_shell_begin_panel_drag(&shell->shell,shell->panels[index].id);return 0;}}
     if (message == WM_CLOSE || message == WM_DPICHANGED) {
         for (index = 0; index < shell->panel_count; ++index) {
@@ -1155,7 +1165,12 @@ static LRESULT popup_window_message(HWND window, UINT message,
     if (message == WM_NCCREATE) {
         const CREATESTRUCTW *create = (const CREATESTRUCTW *)l_param;
         SetWindowLongPtrW(window, GWLP_USERDATA, (LONG_PTR)create->lpCreateParams);
+    } else if (message == WM_NCCALCSIZE) {
+        /* The custom frame already reserves its DPI-scaled resize border. */
+        return 0;
     } else if (panel != NULL) {
+        if (message==WM_SETTINGCHANGE || message==WM_DWMCOMPOSITIONCHANGED)
+            ui_window_system_frame(window,TRUE);
         if(message==WM_GETMINMAXINFO){MINMAXINFO *limits=(MINMAXINFO *)l_param;limits->ptMinTrackSize.x=logical_to_pixels(160,panel->floating_dpi);limits->ptMinTrackSize.y=logical_to_pixels(120,panel->floating_dpi);return 0;}
         if (message == WM_CLOSE) {
             (void)ui_host_hide_tooltip(shell->host);
@@ -1199,7 +1214,11 @@ static LRESULT popup_window_message(HWND window, UINT message,
         }
         if (message == WM_ERASEBKGND) {
             RECT rect;
-            HBRUSH background = CreateSolidBrush(RGB(221, 226, 234));
+            ui_theme_info_t theme = {0};
+            theme.size = sizeof(theme);
+            (void)ui_host_get_theme(shell->host,&theme);
+            uint32_t surface = theme.background_rgba;
+            HBRUSH background = CreateSolidBrush(RGB(surface>>24,surface>>16,surface>>8));
             GetClientRect(window, &rect);
             FillRect((HDC)w_param, &rect, background);
             DeleteObject(background);
@@ -1267,19 +1286,20 @@ static char *popup_html(const ui_panel_entry_t *entry)
     static const char prefix[] =
         "<html><head><style>";
     static const char title[] =
-        "</style></head><body><div class='panel-title'>"
-        "<span id='panel-title' style='flex:1;min-width:0;overflow:hidden;white-space:nowrap;font-size:13px;font-weight:600' "
-        "onmousedown=\"document.getElementById('panel-title').focus();ui.invoke('framework.panel.drag')\">";
+        "</style></head><body><div class='panel-title' id='panel-handle'>"
+        "<span id='panel-title' style='flex:1;min-width:0;overflow:hidden;white-space:nowrap;font-size:13px;font-weight:600'>";
     static const char dock[] =
-        "<button id='panel-dock' style='width:60px;height:20px;padding:0;border:0;border-radius:2px' "
+        "<button id='panel-dock' style='width:60px;height:20px;padding:0;border:0;border-radius:5px' "
         "onclick=\"ui.invoke('framework.panel.dock')\">Dock</button>";
     static const char suffix[] =
-        "<button class='glyph' style='width:26px;height:20px;padding:0;border:0;border-radius:2px' "
+        "<button class='glyph' style='width:26px;height:20px;padding:0;border:0;border-radius:5px' "
         "onclick=\"ui.invoke('framework.panel.close')\">&#xE8BB;</button></div>"
         "<script>var title=document.getElementById('panel-title');title.tabIndex=0;"
+        "document.getElementById('panel-handle').addEventListener('mousedown',function(e){"
+        "if(e.button===0&&(e.target.id==='panel-handle'||e.target.id==='panel-title')){title.focus();ui.invoke('framework.panel.drag')}});"
         "title.addEventListener('mouseenter',function(){ui.invoke('framework.panel.title')});"
         "title.addEventListener('keydown',function(e){if(e.keyCode===112){e.preventDefault();ui.invoke('framework.panel.title')}});"
-        "ui.onmessage=function(s){document.body.className=s.dark?'dark':'';if(s.title!==undefined)title.textContent=s.title;if(s.texts)document.getElementById('panel-dock').textContent=s.texts.Dock}</script></body></html>";
+        "ui.onmessage=function(s){document.body.className=s.dark?'dark':'';if(s.title!==undefined)title.textContent=s.title;var dock=document.getElementById('panel-dock');if(dock&&s.texts)dock.textContent=s.texts.Dock}</script></body></html>";
     size_t length = strlen(entry->title), i;
     char *html, *cursor;
     if (length > (SIZE_MAX - sizeof(prefix) - sizeof(title) - sizeof(ui_visual_style) - sizeof(dock) - sizeof(suffix) - 8) / 6)
@@ -1338,9 +1358,10 @@ static ui_status_t create_popup(ui_native_shell_t *shell,
     if (RegisterClassW(&window_class) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
         return UI_STATUS_PLATFORM_ERROR;
     panel->popup = CreateWindowExW(WS_EX_TOOLWINDOW, window_class.lpszClassName,
-        L"", WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+        L"", WS_POPUP | WS_THICKFRAME | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
         0, 0, 320, 240, shell->menu_owner, NULL, window_class.hInstance, shell);
     if (panel->popup == NULL) return UI_STATUS_PLATFORM_ERROR;
+    ui_window_system_frame(panel->popup,TRUE);
     memset(&host_config, 0, sizeof(host_config));
     host_config.size = sizeof(host_config); host_config.api_version = UI_FRAMEWORK_API_VERSION;
     host_config.native_parent = panel->popup;
@@ -1390,15 +1411,14 @@ static ui_panel_entry_t *language_panel(ui_host_t *host,const char *id)
 {for(ui_panel_entry_t *p=host->panels;p;p=p->next)if(!strcmp(p->id,id))return p;return NULL;}
 void ui_shell_sync_visual(ui_host_t *host)
 {
+    ui_native_shell_t *shell=host->shell?host->shell->native:NULL;if(!shell)return;
+    sync_drag_preview_theme(shell);
 #ifdef UI_FRAMEWORK_ENABLE_LIGHT_WEB
-    ui_native_shell_t *shell=host->shell?host->shell->native:NULL;size_t i;if(!shell)return;
-    for(i=0;i<shell->panel_count;++i)if(shell->panels[i].popup_view){
+    for(size_t i=0;i<shell->panel_count;++i)if(shell->panels[i].popup_view){
         ui_json_t json={0};ui_panel_entry_t *entry=language_panel(host,shell->panels[i].id);shell->panels[i].popup_host->language=host->language;
         uj_add(&json,host->menu_dark?"{\"dark\":true,\"title\":" : "{\"dark\":false,\"title\":");uj_string(&json,entry?entry->title:"");ui_language_json(host,&json);uj_add(&json,"}");
         if(!json.failed)(void)ui_web_view_post_json(shell->panels[i].popup_view,json.data);free(json.data);
     }
-#else
-    (void)host;
 #endif
 }
 
@@ -1542,7 +1562,7 @@ static ui_status_t web_shell_reflow(ui_native_shell_t *shell)
         } else {
             RECT pixels;
             slot->frame_rect = side_rects[side];
-            if (shell->layout_enabled) slot->frame_rect = panel_dock_rect(shell,panel,side_rects[side]);
+            if (shell->layout_enabled) slot->frame_rect = panel_dock_rect(shell->panels,shell->panel_count,panel,side_rects[side]);
             else if (dock_count[side] > 0) {
                 int height = side_rects[side].height / (int)dock_count[side];
                 slot->frame_rect.y += height * (int)dock_index[side];
@@ -1554,13 +1574,28 @@ static ui_status_t web_shell_reflow(ui_native_shell_t *shell)
                 int title = slot->rect.height < UI_WEB_PANEL_TITLE_HEIGHT ? slot->rect.height : UI_WEB_PANEL_TITLE_HEIGHT;
                 slot->rect.y += title; slot->rect.height -= title;
             } else slot->rect.width = slot->rect.height = 0;
-            if(shell->layout_enabled){if(side==2){slot->rect.y+=5;slot->rect.height-=slot->rect.height>5?5:slot->rect.height;}else{if(side==1)slot->rect.x+=5;slot->rect.width-=slot->rect.width>5?5:slot->rect.width;}}
+            /* Keep the web chrome reachable beside native content from the first frame. */
+            if(side==2){
+                int grip=min(5,slot->rect.height);slot->rect.y+=grip;slot->rect.height-=grip;
+            }else{
+                int grip=min(5,slot->rect.width);if(side==1)slot->rect.x+=grip;slot->rect.width-=grip;
+            }
             if (panel->collapsed) slot->rect.height = 0;
             pixels = logical_rect_to_pixels(&slot->rect, dpi);
             slot->pixel_rect = (ui_rect_t){pixels.left, pixels.top,
                 pixels.right - pixels.left, pixels.bottom - pixels.top};
-            (void)MoveWindow(panel->hwnd, pixels.left, pixels.top,
-                             pixels.right - pixels.left, pixels.bottom - pixels.top, TRUE);
+            RECT actual;
+            if(!GetWindowRect(panel->hwnd,&actual)){status=UI_STATUS_PLATFORM_ERROR;break;}
+            MapWindowPoints(NULL,shell->parent,(POINT *)&actual,2);
+            if(!EqualRect(&actual,&pixels)){
+                /* Copying client bits while the origin moves carries the old
+                   gutter and right-aligned controls into the resized panel. */
+                UINT flags=SWP_NOZORDER|SWP_NOACTIVATE;
+                if(actual.left!=pixels.left||actual.top!=pixels.top)flags|=SWP_NOCOPYBITS;
+                if(!SetWindowPos(panel->hwnd,NULL,pixels.left,pixels.top,pixels.right-pixels.left,pixels.bottom-pixels.top,flags)){
+                    status=UI_STATUS_PLATFORM_ERROR;break;
+                }
+            }
         }
         ShowWindow(panel->hwnd, slot->visible && !panel->collapsed ? SW_SHOW : SW_HIDE);
         if (status == UI_STATUS_OK) status = apply_slot(slot);
@@ -1580,7 +1615,7 @@ static ui_status_t offscreen_reflow(ui_native_shell_t *shell)
         else if(!entry)return UI_STATUS_NOT_FOUND;
         else if(panel&&shell->layout_enabled){
             if(panel->kind==UI_PANEL_FLOATING||panel->manual_floating)slot->rect=(ui_rect_t){0,0,panel->saved_float.width?panel->saved_float.width:320,panel->saved_float.height?panel->saved_float.height:240};
-            else{(void)ui_host_get_rect(shell->host,panel->dock_region,&slot->rect);slot->rect=panel_dock_rect(shell,panel,slot->rect);}}
+            else{(void)ui_host_get_rect(shell->host,panel->dock_region,&slot->rect);slot->rect=panel_dock_rect(shell->panels,shell->panel_count,panel,slot->rect);}}
         else if(entry->kind==UI_PANEL_FLOATING)slot->rect=(ui_rect_t){0,0,entry->preferred_width>0?entry->preferred_width:320,240};
         else{size_t count=0,index=0;ui_panel_entry_t *p;ui_rect_t side={0};
             for(p=shell->host->panels;p;p=p->next)if(p->dock_region==entry->dock_region&&p->kind==entry->kind){if(!strcmp(p->id,entry->id))index=count;++count;}
@@ -1690,7 +1725,7 @@ ui_status_t ui_native_shell_reflow(ui_native_shell_t *shell)
             dock_rect.top += height * (int)dock_indices[side];
             dock_rect.bottom = ++dock_indices[side] == dock_counts[side]
                                  ? sidebar_pixels[side].bottom : dock_rect.top + height;
-            if(shell->layout_enabled){ui_rect_t r=panel_dock_rect(shell,panel,sidebar_rects[side]);dock_rect=logical_rect_to_pixels(&r,dpi);}
+            if(shell->layout_enabled){ui_rect_t r=panel_dock_rect(shell->panels,shell->panel_count,panel,sidebar_rects[side]);dock_rect=logical_rect_to_pixels(&r,dpi);}
             if(panel->tab_group&&panel->tag){size_t j,count=0,ordinal=0,active=0;int tab_width;
                 for(j=0;j<shell->panel_count;++j)if(shell->panels[j].tab_group==panel->tab_group){if(j<index)++ordinal;if(shell->panels[j].tab_active)active=count;++count;}
                 tab_width=(dock_rect.right-dock_rect.left)/4;MoveWindow(panel->tag,dock_rect.left+(int)(ordinal%4)*tab_width,dock_rect.top,tab_width,logical_to_pixels(28,dpi),TRUE);

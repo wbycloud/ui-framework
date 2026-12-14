@@ -471,7 +471,9 @@ API7面板注册的dock_region可直接声明BOTTOM，NONE保留原RIGHT默认�
 
 ## 框架视觉与宿主呈现
 
-框架自有界面遵循[视觉规范](visual-design.md)：中性浅深主题、紧凑固定行高、角色独立样式及明确hover/pressed/focus/selected/disabled/error/loading状态。轻量与WebView2使用同一共同模板；独立宿主同步其主题，应用自有内容仍由应用管理。AI启动默认收起，基本参数复用原JSON/validator，高级区保留事务/schema/原参数/日志路径。此前内部外观和分页清理保持API7；此前列宽/help公开能力升级API8；本轮实例语言与文本更新升级API9，使用匹配SDK重建；应用不依赖宿主DOM，Windows系统控件不能承诺逐像素统一。[实际回归和条件边界](validation/visual-ui-validation.md)。
+框架自有界面遵循[视觉与交互规范](visual-design.md)。Light 与 WebView2 使用同一套公共模板。独立宿主将主题同步给共同组件、菜单及浮动标题。应用通过 SDK 提供字段和语义命令，自绘内容与系统控件由应用和 Windows 管理。助手默认收起。验收应包括两种主题、键盘焦点、窄窗口和缩放后的实际点击位置。参见[完整窗口实拍及交互回归](validation/desktop-visual-refresh.md)。
+
+在 SDK 0.10.0-dev / API 10 上，FORM 和 DIALOG 可用 `ui_component_set_field_placement` 逐项选择标签排列与控件宽度。一般保留自适应默认值，短枚举可设固定宽度，长路径可放在标签下并占满可用宽度。调用新增入口时使用包含该函数的配套头文件和库。参见[字段示例](dialog-layout.md)。
 
 
 标准7原生共同组件输入补验：公共presentation为view-local logical pixels；原生输入定位先按组件DPI缩放到视图客户区物理坐标，再转screen，公共dispatch仍使用逻辑客户区坐标。真实捕获、完整Dispatch后的状态及稳定ID/文字/非空clip分别核验；仅取出消息或离屏通过不算原生鼠标验收。框架内部捕获/异步占位修复不改变API7/ABI1或应用数据源责任，见[证据](validation/native-component-scroll-validation.md)。

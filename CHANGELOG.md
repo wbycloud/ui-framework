@@ -2,6 +2,8 @@
 
 ## 0.10.0-dev / API10 / 标准10（未发布）
 
+2026-12-14　桌面宿主和公共控件更新。统一雾蓝与夜蓝主题，优化窗体、菜单、键盘焦点、侧栏停靠和重绘，修正表头与滚动条错位及 WebView2 缩略图重复加载。新增可选的 `ui_component_set_field_placement`，支持逐字段选择标签位置和控件宽度。既有描述结构、ABI 1 和包格式 1 保持不变。参见[用法](docs/dialog-layout.md)和[实拍与验证](docs/validation/desktop-visual-refresh.md)。
+
 2026-10-22 XuanShu P2仅A批+B批：独立只读能力目录、资源绑定、稳定ID调用/结果及在途关闭门；固定yyjson0.13.0、最小Schema、RFC8785/JCS+SHA256。保持ABI1/包1和既有公开结构布局。当前包/CI版本同步；没有业务写入、UI绑定、五示例能力迁移或AI Service。[合同](docs/application-capability-contract.md)、[本轮验收](docs/validation/xuanshu-p2ab-validation.md)。历史SDK及以下记录不改写。
 
 ## 0.9.0-dev / API9 / 标准9（本地未发布）

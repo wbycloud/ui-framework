@@ -63,23 +63,45 @@ static void check_mark(ui_component_t *c,int dpi,int mixed,int fill)
     CHECK(mixed?rows<=MulDiv(3,dpi,96):rows>=MulDiv(box.rect.height/3,dpi,96));
     free(b.pixels);
 }
+static void check_focus_band(ui_component_t *c,const ui_rect_t *rect,int dpi,int expected)
+{
+    ui_pixel_buffer_t b=field_frame(c,dpi);
+    int bands=0,last=0,x=MulDiv(rect->x+rect->width/2,dpi,96);
+    for(int y=MulDiv(rect->y,dpi,96);y<MulDiv(rect->y+6,dpi,96);++y){
+        int ink=frame_color(&b,x,y)==0x466c9a;
+        bands+=ink&&!last;last=ink;
+    }
+    CHECK(bands==expected);
+    free(b.pixels);
+}
 static void field_controls(ui_host_t *host,int dpi)
 {
-    ui_field_desc_t field={0};ui_component_desc_t desc={0};ui_component_t *c=NULL;
-    ui_dialog_layout_t layout={0};ui_cell_t value={0};ui_element_presentation_t p={0};
-    field.size=sizeof(field);field.id="backup";field.title="备份 / Backup";field.kind=UI_VALUE_BOOLEAN;
-    desc.size=sizeof(desc);desc.id="controls";desc.title="Field controls";desc.kind=UI_COMPONENT_DIALOG;desc.fields=&field;desc.field_count=1;
+    const char *options[]={"Auto","Use the document directory for each new workspace"};
+    ui_field_desc_t fields[3]={0};
+    const char *ids[]={"backup","mode","path"},*labels[]={"备份 / Backup","Mode","Document path"};
+    ui_component_desc_t desc={0};ui_component_t *c=NULL;ui_dialog_layout_t layout={0};ui_cell_t value={0};
+    ui_element_presentation_t p={0},button={0},arrow={0},caption={0};
+    for(int i=0;i<3;++i){fields[i].size=sizeof(fields[i]);fields[i].id=ids[i];fields[i].title=labels[i];}
+    fields[0].kind=UI_VALUE_BOOLEAN;fields[1].kind=UI_VALUE_ENUM;fields[2].kind=UI_VALUE_TEXT;
+    fields[1].options=options;fields[1].option_count=2;
+    desc.size=sizeof(desc);desc.id="controls";desc.title="Field controls";desc.kind=UI_COMPONENT_DIALOG;desc.fields=fields;desc.field_count=3;
     CHECK(ui_host_set_dpi(host,(uint32_t)dpi)==UI_STATUS_OK);
     CHECK(ui_component_register(host,&desc,&c)==UI_STATUS_OK);if(!c)return;
     layout.size=sizeof(layout);layout.preferred_width=440;layout.preferred_height=350;
     CHECK(ui_component_set_dialog_layout(c,&layout)==UI_STATUS_OK);
+    CHECK(ui_component_set_field_placement(c,"backup",UI_FIELD_INLINE,100)==UI_STATUS_OK);
+    CHECK(ui_component_set_field_placement(c,"mode",UI_FIELD_INLINE,104)==UI_STATUS_OK);
+    CHECK(ui_component_set_field_placement(c,"path",UI_FIELD_STACKED,0)==UI_STATUS_OK);
+    CHECK(ui_component_set_field_placement(c,"path",UI_FIELD_INLINE,-1)==UI_STATUS_INVALID_ARGUMENT);
     value.size=sizeof(value);value.kind=UI_VALUE_BOOLEAN;value.flags=UI_VALUE_MIXED;value.text="false";
     CHECK(ui_component_set_field(c,"backup",&value)==UI_STATUS_OK);
+    value.kind=UI_VALUE_ENUM;value.flags=0;value.text=options[0];CHECK(ui_component_set_field(c,"mode",&value)==UI_STATUS_OK);
+    value.kind=UI_VALUE_TEXT;value.text="C:/Documents/Project notes/Review drafts/Workspace settings.md";CHECK(ui_component_set_field(c,"path",&value)==UI_STATUS_OK);
     CHECK(ui_component_show_dialog(c)==UI_STATUS_OK);pump(20);
     HWND dialog=FindWindowW(L"UIFrameworkWebDialog3",L"Field controls");
     HWND view=dialog?FindWindowExW(dialog,NULL,L"UIFrameworkLightWeb",NULL):NULL;
     CHECK(view!=NULL);
-    p.size=sizeof(p);
+    p.size=button.size=arrow.size=caption.size=sizeof(p);
     if(view){
         CHECK(ui_host_set_theme(host,UI_THEME_DARK)==UI_STATUS_OK);
         for(int dark=1;dark>=0;--dark){
@@ -93,16 +115,41 @@ static void field_controls(ui_host_t *host,int dpi)
         value.kind=UI_VALUE_BOOLEAN;value.flags=UI_VALUE_MIXED;value.text="false";
         CHECK(ui_component_set_field(c,"backup",&value)==UI_STATUS_OK);
         CHECK(present(c,"label-backup",&p)==UI_STATUS_OK&&p.clip.width>0);
+        CHECK(present(c,"choice-backup",&button)==UI_STATUS_OK&&button.rect.width==100&&button.rect.y==p.rect.y);
         check_mark(c,dpi,1,0x466c9a);
         field_click(view,&p,dpi);
         check_mark(c,dpi,0,0x466c9a);
+        check_focus_band(c,&button.rect,dpi,0);
         CHECK(ui_component_get_field(c,"backup",&value)==UI_STATUS_OK&&!strcmp(value.text,"true")&&!(value.flags&UI_VALUE_MIXED));
         field_key(view,VK_SPACE);
         CHECK(ui_component_get_field(c,"backup",&value)==UI_STATUS_OK&&!strcmp(value.text,"false"));
+        field_key(view,VK_TAB);
+        CHECK(present(c,"choice-mode",&button)==UI_STATUS_OK&&button.focused&&button.rect.width==104);
+        check_focus_band(c,&button.rect,dpi,1);
+        CHECK(present(c,"arrow-mode",&arrow)==UI_STATUS_OK&&arrow.clip.width==arrow.rect.width&&arrow.rect.width>0);
+        field_click(view,&arrow,dpi);field_key(view,VK_END);field_key(view,VK_RETURN);
+        CHECK(ui_component_get_field(c,"mode",&value)==UI_STATUS_OK&&!strcmp(value.text,options[1]));
+        CHECK(present(c,"arrow-mode",&p)==UI_STATUS_OK&&p.rect.x==arrow.rect.x);
+        CHECK(present(c,"value-mode",&caption)==UI_STATUS_OK&&caption.rect.width>0&&caption.rect.x+caption.rect.width<=arrow.rect.x);
+        CHECK(present(c,"label-path",&p)==UI_STATUS_OK&&present(c,"field-path",&button)==UI_STATUS_OK&&button.rect.width>300&&button.rect.y>=p.rect.y+p.rect.height);
+        /* The unfocused long path must leave the actual right inset clean. */
+        ui_pixel_buffer_t path_frame=field_frame(c,dpi);
+        int right=button.rect.x+button.rect.width,mid=button.rect.y+button.rect.height/2;
+        int stray=0,ink=0;
+        for(int y=MulDiv(mid-7,dpi,96);y<MulDiv(mid+7,dpi,96);++y){
+            for(int x=MulDiv(right-7,dpi,96);x<MulDiv(right-2,dpi,96);++x)
+                stray+=frame_color(&path_frame,x,y)!=0xffffff;
+            for(int x=MulDiv(button.rect.x+10,dpi,96);x<MulDiv(right-10,dpi,96);++x)
+                ink+=frame_color(&path_frame,x,y)!=0xffffff;
+        }
+        CHECK(!stray&&ink>0);free(path_frame.pixels);
+        field_click(view,&button,dpi);
+        check_focus_band(c,&button.rect,dpi,1);
         value.kind=UI_VALUE_BOOLEAN;value.flags=UI_VALUE_DISABLED;value.text="false";CHECK(ui_component_set_field(c,"backup",&value)==UI_STATUS_OK);
         CHECK(present(c,"label-backup",&p)==UI_STATUS_OK);field_click(view,&p,dpi);
         CHECK(ui_component_get_field(c,"backup",&value)==UI_STATUS_OK&&!strcmp(value.text,"false"));
     }
+    printf("Field controls: dpi=%d arrow=%d value-width=%d path-width=%d failures=%d\n",dpi,arrow.rect.x,caption.rect.width,button.rect.width,failures);
     CHECK(ui_component_close_dialog(c)==UI_STATUS_OK);CHECK(ui_component_unregister(c)==UI_STATUS_OK);
 }
 int main(int argc,char **argv)
@@ -129,12 +176,12 @@ int main(int argc,char **argv)
         field.visible_rows=0;field.height=42;CHECK(ui_component_set_field_layout(c,&field)==UI_STATUS_OK);CHECK(present(c,"field-text",&p)==UI_STATUS_OK&&p.rect.height==42);event.size=sizeof(event);event.kind=UI_INPUT_TEXT;event.text_utf8="MUST NOT CHANGE READONLY";(void)ui_component_dispatch_input(c,&event);read.size=sizeof(read);CHECK(ui_component_get_field(c,"text",&read)==UI_STATUS_OK&&!strcmp(read.text,text));
         value.text="UPDATED FIRST\nUPDATED LAST: FULL CONTENT";CHECK(ui_component_set_field(c,"text",&value)==UI_STATUS_OK);CHECK(ui_component_get_field(c,"text",&read)==UI_STATUS_OK&&!strcmp(read.text,value.text));CHECK(ui_component_close_dialog(c)==UI_STATUS_OK);CHECK(IsWindowEnabled(root));CHECK(ui_component_show_dialog(c)==UI_STATUS_OK);CHECK(ui_component_get_field(c,"text",&read)==UI_STATUS_OK&&!strcmp(read.text,value.text));CHECK(ui_component_close_dialog(c)==UI_STATUS_OK);CHECK(ui_component_unregister(c)==UI_STATUS_OK);
     }
+    if(!runtime){field_controls(host,96);field_controls(host,144);}
     if(!runtime){ui_host_config_t off={0};ui_host_t *owner;ui_component_desc_t desc={0};ui_component_t *c;ui_dialog_layout_t layout={0};ui_element_presentation_t area={0};int initial_width;
         off.size=sizeof(off);off.api_version=UI_FRAMEWORK_API_VERSION;owner=ui_host_create(&off);CHECK(owner);desc.size=sizeof(desc);desc.id="off.dialog";desc.title="Offscreen layout";desc.kind=UI_COMPONENT_DIALOG;CHECK(ui_component_register(owner,&desc,&c)==UI_STATUS_OK);CHECK(ui_component_mount_offscreen(c,240,180,96)==UI_STATUS_OK);
         layout.size=sizeof(layout);layout.preferred_width=300;layout.preferred_height=150;layout.min_width=240;layout.min_height=120;layout.max_width=400;layout.max_height=200;CHECK(ui_component_set_dialog_layout(c,&layout)==UI_STATUS_OK);CHECK(ui_component_show_dialog(c)==UI_STATUS_OK);area.size=sizeof(area);CHECK(ui_component_get_presentation(c,"controls",&area)==UI_STATUS_OK&&area.visible);initial_width=area.rect.width;
         layout.preferred_width=360;layout.preferred_height=160;CHECK(ui_component_set_dialog_layout(c,&layout)==UI_STATUS_OK);CHECK(ui_component_get_presentation(c,"controls",&area)==UI_STATUS_OK&&area.rect.width==initial_width+60);CHECK(ui_component_close_dialog(c)==UI_STATUS_OK);ui_host_destroy(owner);
     }
-    if(!runtime){field_controls(host,96);field_controls(host,144);}
     ui_host_destroy(host);
 #ifdef UI_EXPERIENCE_WEBVIEW2
     if(backend){pump(100);ui_webview2_backend_destroy(backend);CoUninitialize();}

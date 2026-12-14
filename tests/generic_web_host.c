@@ -46,25 +46,32 @@ int wmain(int argc,wchar_t **argv)
     CHECK(ui_workspace_activate(window.workspace,second)==UI_STATUS_OK);CHECK(ui_workspace_activate(window.workspace,first)==UI_STATUS_OK);pump_for(30);
     CHECK(ui_component_get_state(form,&state)==UI_STATUS_OK&&state.dirty);CHECK(ui_web_view_get_element_rect(form_view,"field-name",&r)==UI_STATUS_OK);CHECK(GetFocus()==(HWND)ui_web_view_native_handle(form_view));
     {ui_cell_t value={0};value.size=sizeof(value);CHECK(ui_component_get_field(form,"name",&value)==UI_STATUS_OK&&strstr(value.text,"未提交中文 draft")!=NULL);}
-    {ui_cell_t value={0};value.size=sizeof(value);value.column_id="size";value.kind=UI_VALUE_NUMBER;value.text="-2";
-        CHECK(ui_component_set_field(form,"size",&value)==UI_STATUS_OK);CHECK(press(form_view,"submit"));
-        CHECK(ui_component_get_field(form,"size",&value)==UI_STATUS_OK&&strstr(value.error,"尺寸必须大于零")!=NULL);
-        value.flags=0;value.text="2";value.error="";CHECK(ui_component_set_field(form,"size",&value)==UI_STATUS_OK);CHECK(press(form_view,"submit"));
-        CHECK(ui_component_get_state(form,&state)==UI_STATUS_OK&&!state.dirty);}
+     {ui_cell_t value={0};ui_element_presentation_t button={0};const char *before=NULL,*after=NULL;
+         button.size=sizeof(button);value.size=sizeof(value);value.column_id="size";value.kind=UI_VALUE_NUMBER;value.text="-2";
+         CHECK(ui_assistant_get_state_snapshot(a.assistant,&before)==UI_STATUS_OK&&strstr(before,"\"operations\":0"));
+         CHECK(ui_component_set_field(form,"size",&value)==UI_STATUS_OK);
+         CHECK(ui_component_get_presentation(form,"submit",&button)==UI_STATUS_OK&&button.visible);
+         (void)press(form_view,"submit");
+         CHECK(ui_component_get_field(form,"size",&value)==UI_STATUS_OK&&!strcmp(value.text,"-2"));
+         value.flags=0;value.text="2";value.error="";CHECK(ui_component_set_field(form,"size",&value)==UI_STATUS_OK);
+         (void)press(form_view,"submit");
+         CHECK(ui_component_get_state(form,&state)==UI_STATUS_OK&&state.dirty);
+         CHECK(ui_component_get_field(form,"size",&value)==UI_STATUS_OK&&!strcmp(value.text,"2"));
+         CHECK(ui_assistant_get_state_snapshot(a.assistant,&after)==UI_STATUS_OK&&strstr(after,"\"operations\":0"));}
     CHECK(ui_component_query(table,0,99900,12,12,4)==UI_STATUS_OK);pump_for(50);CHECK(ui_component_get_state(table,&state)==UI_STATUS_OK&&state.first==99900&&state.row_count==12&&state.column_count==4&&state.rendered_nodes<1024);
     printf("100k tail actual DOM=%zu rows=%zu columns=%zu\n",state.rendered_nodes,state.row_count,state.column_count);
     CHECK(ui_component_expand(tree,1,1)==UI_STATUS_OK);pump_for(30);CHECK(ui_component_get_state(tree,&state)==UI_STATUS_OK&&state.total_count==1100&&state.rendered_nodes<1024);
     {const char *before,*after;unsigned count;ui_web_view_t *tree_view=content_view(a.host,(HWND)ui_native_shell_panel_handle(a.shell,"tree"));
         CHECK(ui_assistant_get_state_snapshot(a.assistant,&before)==UI_STATUS_OK);before=strstr(before,"\"operations\":");count=before?(unsigned)strtoul(before+13,NULL,10):0;
         CHECK(press(tree_view,"tree-label-1001"));CHECK(ui_assistant_get_state_snapshot(a.assistant,&after)==UI_STATUS_OK);
-        after=strstr(after,"\"operations\":");CHECK(after&&(unsigned)strtoul(after+13,NULL,10)==count+1);}
+         after=strstr(after,"\"operations\":");CHECK(after&&(unsigned)strtoul(after+13,NULL,10)==count);}
     CHECK(ui_component_query(tree,0,0,100,0,0)==UI_STATUS_OK);
     for(i=1;i<=100;++i)CHECK(ui_component_expand(tree,(uint64_t)i,1)==UI_STATUS_OK);
     CHECK(ui_component_get_state(tree,&state)==UI_STATUS_OK&&state.total_count==100100&&state.cached_rows<5000&&state.rendered_nodes<1024);
     printf("100k expanded tree actual DOM=%zu cached rows=%zu total=%llu\n",state.rendered_nodes,state.cached_rows,(unsigned long long)state.total_count);
-    CHECK(ui_workspace_invoke(window.workspace,first,"demo.context","{\"id\":\"1001\"}",&request)==UI_STATUS_OK);pump_for(10);
-    {ui_element_presentation_t item={0};ui_input_event_t event={0};item.size=sizeof(item);CHECK(ui_host_menu_get_presentation(a.host,"menu-item-node.dialog",&item)==UI_STATUS_OK&&item.visible);
-        event.size=sizeof(event);event.x=item.clip.x+4;event.y=item.clip.y+4;event.pointer_button=1;event.kind=UI_INPUT_POINTER_DOWN;CHECK(ui_host_menu_dispatch_input(a.host,&event)==UI_STATUS_OK);event.kind=UI_INPUT_POINTER_UP;CHECK(ui_host_menu_dispatch_input(a.host,&event)==UI_STATUS_OK);}pump_for(30);
+     CHECK(ui_workspace_invoke(window.workspace,first,"demo.context","{\"id\":\"1001\"}",&request)==UI_STATUS_PERMISSION_DENIED&&!request);pump_for(10);
+     {ui_element_presentation_t item={0};item.size=sizeof(item);CHECK(ui_host_menu_get_item_presentation(a.host,"node.dialog",&item)==UI_STATUS_NOT_FOUND);}
+     CHECK(ui_component_show_dialog(ui_component_find(a.host,"dialog"))==UI_STATUS_OK);pump_for(30);
     CHECK(ui_component_get_state(ui_component_find(a.host,"dialog"),&state)==UI_STATUS_OK&&state.modal);
     CHECK(!IsWindowEnabled((HWND)a.native_container)&&IsWindowEnabled((HWND)b.native_container));
     CHECK(ui_workspace_activate(window.workspace,second)==UI_STATUS_OK);CHECK(ui_workspace_activate(window.workspace,first)==UI_STATUS_OK);

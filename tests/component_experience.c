@@ -86,6 +86,13 @@ int main(int argc,char **argv)
         ui_language_info_t previous={0};previous.size=sizeof(previous);CHECK(ui_host_get_language(h,&previous)==UI_STATUS_OK);CHECK(ui_host_set_language(h,"en-US")==UI_STATUS_OK);CHECK(ui_component_get_field(form,"color",&value)==UI_STATUS_OK&&!strcmp(value.text,"#gggggggg")&&!strcmp(value.error,"Color format is #RRGGBB or #RRGGBBAA")&&submits==1);ui_element_presentation_t error_text={0};error_text.size=sizeof(error_text);CHECK(presentation(form,"error-color",&error_text)==UI_STATUS_OK&&error_text.visible&&strstr(error_text.text_utf8,"Color format is #RRGGBB or #RRGGBBAA"));
         CHECK(ui_host_set_language(h,"zh-CN")==UI_STATUS_OK);CHECK(ui_component_get_field(form,"color",&value)==UI_STATUS_OK&&!strcmp(value.text,"#gggggggg")&&!strcmp(value.error,"颜色格式为 #RRGGBB 或 #RRGGBBAA")&&submits==1);CHECK(presentation(form,"error-color",&error_text)==UI_STATUS_OK&&strstr(error_text.text_utf8,"颜色格式为 #RRGGBB 或 #RRGGBBAA"));CHECK(ui_host_reset_language(h)==UI_STATUS_OK);
         CHECK(click(form,"color-color"));CHECK(click(form,"swatch-color-1"));CHECK(click(form,"choice-mode"));e.kind=UI_INPUT_KEY_DOWN;e.key_code=38;e.text_utf8=NULL;CHECK(dispatch(form,&e)==UI_STATUS_OK);e.key_code=13;CHECK(dispatch(form,&e)==UI_STATUS_OK);CHECK(ui_component_get_field(form,"mode",&value)==UI_STATUS_OK&&!strcmp(value.text,"medium"));}
+    /* Moving the shared popover to an enum must not leave detached slider
+       nodes behind when the color field is reopened. */
+    CHECK(click(form,"arrow-mode"));CHECK(click(form,"option-mode-2"));
+    CHECK(click(form,"color-color"));
+    {ui_element_presentation_t channel={0};channel.size=sizeof(channel);
+     CHECK(presentation(form,"color-channel-color-r",&channel)==UI_STATUS_OK&&channel.visible);}
+    CHECK(click(form,"color-picker-cancel-color")&&submits==1);
     CHECK(click(table,"sort-name"));CHECK(sorts==2);
     {ui_input_event_t e={0};ui_element_presentation_t p={0};e.size=sizeof(e);e.kind=UI_INPUT_KEY_DOWN;p.size=sizeof(p);
         CHECK(click(table,"cell-9007199254741000-name"));

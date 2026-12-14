@@ -22,25 +22,36 @@ static void screenshot(HWND window,const wchar_t *prefix,const wchar_t *suffix){
 static void action(host_window_t *h,const char *name,uint64_t id){host_action_t a={0};char number[32];snprintf(number,32,"%llu",(unsigned long long)id);a.action=(char *)name;a.id=number;process_action(h,&a);pump();}
 static LPARAM at(host_window_t *h,const char *id,POINT *out){ui_rect_t r={0};POINT p;CHECK(ui_web_view_get_element_rect(h->view,id,&r)==UI_STATUS_OK);p.x=MulDiv(r.x+r.width/2,(int)h->dpi,96);p.y=MulDiv(r.y+r.height/2,(int)h->dpi,96);ClientToScreen(h->hwnd,&p);if(out)*out=p;return MAKELPARAM(p.x,p.y);}
 static INPUT pointer_event(POINT p,DWORD flags){INPUT e={0};e.type=INPUT_MOUSE;e.mi.dx=MulDiv(p.x-GetSystemMetrics(SM_XVIRTUALSCREEN),65535,GetSystemMetrics(SM_CXVIRTUALSCREEN)-1);e.mi.dy=MulDiv(p.y-GetSystemMetrics(SM_YVIRTUALSCREEN),65535,GetSystemMetrics(SM_CYVIRTUALSCREEN)-1);e.mi.dwFlags=flags|MOUSEEVENTF_ABSOLUTE|MOUSEEVENTF_VIRTUALDESK;return e;}
+static int owned_frame_input(host_window_t *h,const POINT *point)
+{
+ HWND active=GetForegroundWindow(),hit=point?WindowFromPoint(*point):active;
+ int owned=active&&GetAncestor(active,GA_ROOTOWNER)==h->hwnd&&hit&&GetAncestor(hit,GA_ROOTOWNER)==h->hwnd;
+ CHECK(owned);
+ if(!owned)fprintf(stderr,"Frame input rejected before SendInput: expected=%p foreground=%p hit=%p\n",(void *)h->hwnd,(void *)active,(void *)hit);
+ return owned;
+}
 static void CALLBACK cancel_system_menu(HWND hwnd,UINT message,UINT_PTR timer,DWORD time){GUITHREADINFO info={sizeof(info)};(void)message;(void)time;KillTimer(hwnd,timer);CHECK(GetGUIThreadInfo(GetCurrentThreadId(),&info));CHECK(info.hwndMenuOwner==hwnd&&(info.flags&GUI_INMENUMODE));PostMessageW(hwnd,WM_CANCELMODE,0,0);}
 static void test_frame(host_window_t *h){
  POINT cursor,p,end;RECT before,after;INPUT e[4];MONITORINFO mi={sizeof(mi)};
- CHECK(GetCursorPos(&cursor));SetWindowPos(h->hwnd,HWND_TOPMOST,40,40,1200,800,0);SetForegroundWindow(h->hwnd);settle(100);
+ int cursor_saved=GetCursorPos(&cursor);CHECK(cursor_saved);if(!cursor_saved)return;
+ SetWindowPos(h->hwnd,HWND_TOPMOST,40,40,1200,800,0);SetForegroundWindow(h->hwnd);settle(100);
  at(h,"title-space",&p);CHECK(SendMessageW(h->hwnd,WM_NCHITTEST,0,MAKELPARAM(p.x,p.y))==HTCAPTION);
  CHECK(SendMessageW(h->web_hwnd,WM_NCHITTEST,0,MAKELPARAM(p.x,p.y))==HTTRANSPARENT);
- CHECK(GetAncestor(WindowFromPoint(p),GA_ROOT)==h->hwnd);GetWindowRect(h->hwnd,&before);end=(POINT){p.x+40,p.y+30};
+ CHECK(GetAncestor(WindowFromPoint(p),GA_ROOT)==h->hwnd);if(!owned_frame_input(h,&p))return;
+ GetWindowRect(h->hwnd,&before);end=(POINT){p.x+40,p.y+30};
  e[0]=pointer_event(p,MOUSEEVENTF_MOVE);e[1]=pointer_event(p,MOUSEEVENTF_LEFTDOWN);e[2]=pointer_event(end,MOUSEEVENTF_MOVE);e[3]=pointer_event(end,MOUSEEVENTF_LEFTUP);
  CHECK(SendInput(4,e,sizeof(e[0]))==4);settle(300);GetWindowRect(h->hwnd,&after);printf("Actual drag %ld,%ld -> %ld,%ld\n",before.left,before.top,after.left,after.top);CHECK(after.left!=before.left||after.top!=before.top);
- at(h,"title-space",&p);e[0]=pointer_event(p,MOUSEEVENTF_MOVE);e[1]=pointer_event(p,MOUSEEVENTF_LEFTDOWN);e[2]=pointer_event(p,MOUSEEVENTF_LEFTUP);CHECK(SendInput(3,e,sizeof(e[0]))==3);pump();e[0]=pointer_event(p,MOUSEEVENTF_LEFTDOWN);e[1]=pointer_event(p,MOUSEEVENTF_LEFTUP);CHECK(SendInput(2,e,sizeof(e[0]))==2);settle(200);CHECK(IsZoomed(h->hwnd));
+ at(h,"title-space",&p);if(!owned_frame_input(h,&p))return;e[0]=pointer_event(p,MOUSEEVENTF_MOVE);e[1]=pointer_event(p,MOUSEEVENTF_LEFTDOWN);e[2]=pointer_event(p,MOUSEEVENTF_LEFTUP);CHECK(SendInput(3,e,sizeof(e[0]))==3);pump();if(!owned_frame_input(h,&p))return;e[0]=pointer_event(p,MOUSEEVENTF_LEFTDOWN);e[1]=pointer_event(p,MOUSEEVENTF_LEFTUP);CHECK(SendInput(2,e,sizeof(e[0]))==2);settle(200);CHECK(IsZoomed(h->hwnd));
  GetMonitorInfoW(MonitorFromWindow(h->hwnd,MONITOR_DEFAULTTONEAREST),&mi);GetClientRect(h->hwnd,&after);p=(POINT){0,0};ClientToScreen(h->hwnd,&p);CHECK(p.x==mi.rcWork.left&&p.y==mi.rcWork.top&&after.right==mi.rcWork.right-mi.rcWork.left&&after.bottom==mi.rcWork.bottom-mi.rcWork.top);
  CHECK(click(h->view,"window-max"));pump();CHECK(!IsZoomed(h->hwnd));
- {const char *ids[]={"recent","open","assistant-toggle","window-min","window-close"};size_t i;for(i=0;i<5;++i)CHECK(SendMessageW(h->hwnd,WM_NCHITTEST,0,at(h,ids[i],NULL))==HTCLIENT);CHECK(SendMessageW(h->hwnd,WM_NCHITTEST,0,at(h,"window-max",NULL))==HTMAXBUTTON);}
- at(h,"window-max",&p);e[0]=pointer_event(p,MOUSEEVENTF_MOVE);e[1]=pointer_event(p,MOUSEEVENTF_LEFTDOWN);e[2]=pointer_event(p,MOUSEEVENTF_LEFTUP);CHECK(GetAncestor(WindowFromPoint(p),GA_ROOT)==h->hwnd);CHECK(SendInput(3,e,sizeof(e[0]))==3);settle(200);CHECK(IsZoomed(h->hwnd));CHECK(click(h->view,"window-max"));pump();
+ {const char *ids[]={"recent","open","assistant-toggle","menu","window-min","window-close"};size_t i;for(i=0;i<sizeof(ids)/sizeof(ids[0]);++i)CHECK(SendMessageW(h->hwnd,WM_NCHITTEST,0,at(h,ids[i],NULL))==HTCLIENT);CHECK(SendMessageW(h->hwnd,WM_NCHITTEST,0,at(h,"window-max",NULL))==HTMAXBUTTON);}
+ at(h,"window-max",&p);e[0]=pointer_event(p,MOUSEEVENTF_MOVE);e[1]=pointer_event(p,MOUSEEVENTF_LEFTDOWN);e[2]=pointer_event(p,MOUSEEVENTF_LEFTUP);CHECK(GetAncestor(WindowFromPoint(p),GA_ROOT)==h->hwnd);if(!owned_frame_input(h,&p))return;CHECK(SendInput(3,e,sizeof(e[0]))==3);settle(200);CHECK(IsZoomed(h->hwnd));CHECK(click(h->view,"window-max"));pump();
  GetWindowRect(h->hwnd,&before);p=(POINT){before.right-2,before.top+(before.bottom-before.top)/2};end=(POINT){p.x+30,p.y};CHECK(SendMessageW(h->hwnd,WM_NCHITTEST,0,MAKELPARAM(p.x,p.y))==HTRIGHT);
+ if(!owned_frame_input(h,&p))return;
  printf("Resize actual target %p host %p chrome %p capture %p\n",(void *)WindowFromPoint(p),(void *)h->hwnd,(void *)h->web_hwnd,(void *)GetCapture());e[0]=pointer_event(p,MOUSEEVENTF_MOVE);e[1]=pointer_event(p,MOUSEEVENTF_LEFTDOWN);e[2]=pointer_event(end,MOUSEEVENTF_MOVE);e[3]=pointer_event(end,MOUSEEVENTF_LEFTUP);CHECK(SendInput(4,e,sizeof(e[0]))==4);settle(200);GetWindowRect(h->hwnd,&after);printf("Resize actual right %ld -> %ld\n",before.right,after.right);CHECK(after.right-before.right>=20);
  CHECK(GetSystemMenu(h->hwnd,FALSE)!=NULL);CHECK(GetMenuState(GetSystemMenu(h->hwnd,FALSE),SC_CLOSE,MF_BYCOMMAND)!=0xffffffff);
- at(h,"title-space",&p);CHECK(SetTimer(h->hwnd,992,100,cancel_system_menu)!=0);e[0]=pointer_event(p,MOUSEEVENTF_MOVE);e[1]=pointer_event(p,MOUSEEVENTF_RIGHTDOWN);e[2]=pointer_event(p,MOUSEEVENTF_RIGHTUP);CHECK(SendInput(3,e,sizeof(e[0]))==3);settle(200);
- {INPUT keys[4]={0};CHECK(SetTimer(h->hwnd,993,100,cancel_system_menu)!=0);for(int i=0;i<4;++i){keys[i].type=INPUT_KEYBOARD;keys[i].ki.wVk=(i==0||i==3)?VK_MENU:VK_SPACE;keys[i].ki.dwFlags=i>=2?KEYEVENTF_KEYUP:0;}CHECK(SendInput(4,keys,sizeof(keys[0]))==4);settle(200);}
+ at(h,"title-space",&p);if(!owned_frame_input(h,&p))return;CHECK(SetTimer(h->hwnd,992,100,cancel_system_menu)!=0);e[0]=pointer_event(p,MOUSEEVENTF_MOVE);e[1]=pointer_event(p,MOUSEEVENTF_RIGHTDOWN);e[2]=pointer_event(p,MOUSEEVENTF_RIGHTUP);CHECK(SendInput(3,e,sizeof(e[0]))==3);settle(200);
+ {INPUT keys[4]={0};if(!owned_frame_input(h,NULL))return;CHECK(SetTimer(h->hwnd,993,100,cancel_system_menu)!=0);for(int i=0;i<4;++i){keys[i].type=INPUT_KEYBOARD;keys[i].ki.wVk=(i==0||i==3)?VK_MENU:VK_SPACE;keys[i].ki.dwFlags=i>=2?KEYEVENTF_KEYUP:0;}CHECK(SendInput(4,keys,sizeof(keys[0]))==4);settle(200);}
  /* Release outside, Esc/capture loss must not toggle a custom max button. */
  at(h,"window-max",&p);SendMessageW(h->hwnd,WM_NCLBUTTONDOWN,HTMAXBUTTON,MAKELPARAM(p.x,p.y));CHECK(GetCapture()==h->hwnd);SendMessageW(h->hwnd,WM_CANCELMODE,0,0);if(GetCapture()==h->hwnd)ReleaseCapture();CHECK(!h->max_pressed&&!IsZoomed(h->hwnd));
  CHECK(click(h->view,"window-min"));pump();CHECK(IsIconic(h->hwnd));ShowWindow(h->hwnd,SW_RESTORE);pump();CHECK(!IsIconic(h->hwnd));
@@ -61,7 +72,7 @@ static void test_history(host_window_t *h,const wchar_t *directory,const wchar_t
 }
 static void test_tabs(host_window_t *h,uint64_t first,uint64_t second){
  ui_rect_t r={0};ui_app_instance_info_t info={0};char id[80];uint32_t dpi;
- for(dpi=96;dpi<=192;dpi+=48){h->dpi=dpi;MoveWindow(h->hwnd,40,40,480,480,TRUE);layout(h);pump();const char *ids[]={"recent","tab-more","open","assistant-toggle","window-min","window-max","window-close"};for(size_t i=0;i<7;++i){ui_element_presentation_t p={0};p.size=sizeof(p);CHECK(ui_web_view_get_presentation(h->view,ids[i],&p)==UI_STATUS_OK&&p.visible&&p.clip.width==p.rect.width&&p.clip.height==p.rect.height);}CHECK(click(h->view,"tab-more"));pump();CHECK(h->popup_kind==1);CHECK(click(h->popup_view,"popup-item-0"));pump();CHECK(ui_workspace_active(h->workspace)==first);}
+ for(dpi=96;dpi<=192;dpi+=48){h->dpi=dpi;MoveWindow(h->hwnd,40,40,480,480,TRUE);layout(h);pump();CHECK(!IsZoomed(h->hwnd));const char *ids[]={"recent","tab-more","open","assistant-toggle","menu","window-min","window-max","window-close"};for(size_t i=0;i<sizeof(ids)/sizeof(ids[0]);++i){ui_element_presentation_t p={0};p.size=sizeof(p);CHECK(ui_web_view_get_presentation(h->view,ids[i],&p)==UI_STATUS_OK&&p.visible&&p.clip.width==p.rect.width&&p.clip.height==p.rect.height);}CHECK(click(h->view,"tab-more"));pump();CHECK(h->popup_kind==1);CHECK(click(h->popup_view,"popup-item-0"));pump();CHECK(ui_workspace_active(h->workspace)==first);}
  h->dpi=GetDpiForWindow(h->hwnd);MoveWindow(h->hwnd,40,40,1200,800,TRUE);layout(h);pump();snprintf(id,80,"tab-%llu",(unsigned long long)second);CHECK(click(h->view,id));pump();CHECK(ui_workspace_active(h->workspace)==second);
  snprintf(id,80,"close-%llu",(unsigned long long)first);CHECK(click(h->view,id));pump();CHECK(!get_instance(h,first,&info)&&ui_workspace_active(h->workspace)==second);
  CHECK(!assistant_visible(h));CHECK(ui_web_view_get_element_rect(h->view,"workspace",&r)==UI_STATUS_OK);int width=r.width;uint64_t target=h->target;CHECK(click(h->view,"assistant-toggle"));pump();CHECK(ui_web_view_get_element_rect(h->view,"workspace",&r)==UI_STATUS_OK&&r.width<width&&h->target==target);CHECK(click(h->view,"assistant-toggle"));pump();

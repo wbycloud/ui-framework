@@ -89,7 +89,7 @@ static void test_params(host_window_t *host,uint64_t instance,int registering)
     action.params="{\"count\":13,\"name\":\"Next\",\"enabled\":true,\"extra\":9007199254741001}";process_action(host,&action);schedule_refresh(host);pump();check(ui_web_view_get_presentation(host->view,"param-hint",&p)==UI_STATUS_OK&&p.visible&&!strcmp(p.text_utf8,hint),"non-roundtrip number uses lossless advanced JSON");check(strstr(host->params,"9007199254741001")!=NULL,"large unknown integer bytes preserved");
     action.params="not-json";process_action(host,&action);schedule_refresh(host);pump();p.size=sizeof(p);
     {ui_status_t status=ui_web_view_get_presentation(host->view,"param-hint",&p);printf("Parameter recovery hint: status=%d visible=%d text=%s\n",status,p.visible,p.text_utf8);check(status==UI_STATUS_OK&&p.visible&&!strcmp(p.text_utf8,hint),"invalid raw JSON exposes advanced recovery");}
-    action.params="{}";process_action(host,&action);send_selection(host,"select-command",instance,"eda.add_block");pump();
+    action.params="{}";process_action(host,&action);send_selection(host,"select-command",instance,"fixture.add");pump();
 }
 
 static void CALLBACK confirm_timer(HWND hwnd,UINT message,UINT_PTR timer,DWORD time)
@@ -117,11 +117,11 @@ static void test_bridge(void)
 int wmain(int argc,wchar_t **argv)
 {
     host_window_t host;HWND root,panel_a,panel_b,surface_a,surface_b;ui_app_instance_info_t info;
-    uint64_t first,second,cpp=0;ui_rect_t workspace,main,pixel,logical,control;char tab[80];int native_chrome=0;
+    uint64_t first,second,legacy_first,legacy_second,cpp=0;ui_rect_t workspace,main,pixel,logical,control;char tab[80];int native_chrome=0;
     HRGN mask;int i,j;const int sizes[][2]={{1920,1080},{1280,720},{800,600},{640,480}};const uint32_t dpis[]={96,144,192};
     {host_window_t incomplete={0};pointer_menu=&incomplete;close_popup(&incomplete);
         check(pointer_menu==NULL,"failed framework menu hook creation clears borrowed host");}
-    test_bridge();if(argc<2){fprintf(stderr,"Usage: web_host_frontend minimal_eda.uapp [cpp_fixture.uapp]\n");return 2;}
+    test_bridge();if(argc<3){fprintf(stderr,"Usage: web_host_frontend minimal_eda.uapp frontend_fixture.uapp [cpp_fixture.uapp]\n");return 2;}
     check(ui_framework_initialize()==UI_STATUS_OK,"initialize per-monitor DPI");memset(&host,0,sizeof(host));
     root=create_host(&host,GetModuleHandleW(NULL));check(root!=NULL,"create standalone Web host");if(!root)return 1;
     ShowWindow(root,SW_HIDE);pump();check(ui_workspace_count(host.workspace)==0,"empty start");
@@ -146,26 +146,55 @@ int wmain(int argc,wchar_t **argv)
     (void)snprintf(tab,sizeof(tab),"tab-%llu",(unsigned long long)second);click(host.view,tab);pump();
     check(click(host.view,"assistant-toggle"),"explicitly expand assistant");pump();check(assistant_visible(&host),"assistant expanded by user");
     send_selection(&host,"select-target",first,NULL);send_selection(&host,"select-command",first,"eda.add_block");
-    click(host.view,"invoke");pump();check(snapshot_value(&host,first,"blocks")==1&&snapshot_value(&host,second,"blocks")==0,"assistant targets background instance");
-    check(host.target==first&&strstr(host.log?host.log:"","eda.add_block"),"fixed target and routed semantic result");
+    click(host.view,"invoke");pump();
+    check(snapshot_value(&host,first,"blocks")==0&&snapshot_value(&host,second,"blocks")==0,
+        "legacy diagnostic cannot mutate either C2 EDA instance");
+     {ui_cap_target_t target={0};ui_cap_result_t result={0};uint64_t call=0,request=0;
+      target.size=sizeof(target);target.version=1;result.size=sizeof(result);result.version=1;
+      check(ui_workspace_invoke(host.workspace,first,"eda.add_block","{}",&request)==UI_STATUS_PERMISSION_DENIED&&!request,
+          "legacy entry rejects a C2 write before issuing a request");
+      int found=get_instance(&host,first,&info);check(found,"fixed background EDA host");
+      if(found){ui_status_t status=ui_capability_bind(info.host,"eda.document",&target);
+          if(status==UI_STATUS_OK)status=ui_capability_prepare(info.host,"eda.document.read",&target,"{}",&call);
+          if(status==UI_STATUS_OK)status=ui_capability_dispatch(info.host,call);
+          DWORD start=GetTickCount();
+          while(status==UI_STATUS_OK){pump();status=ui_capability_get_result(info.host,call,&result);
+              if(status!=UI_STATUS_OK||result.state==UI_CAP_FINISHED||GetTickCount()-start>=5000)break;
+              (void)MsgWaitForMultipleObjects(0,NULL,FALSE,1,QS_ALLINPUT);}
+          check(status==UI_STATUS_OK&&target.instance_id==first&&ui_workspace_active(host.workspace)==second&&
+              result.state==UI_CAP_FINISHED&&result.outcome==UI_CAP_OK&&result.output_json&&
+              strstr(result.output_json,"\"objects\":[]")&&!strcmp(result.revision,target.expected_revision),
+              "public C2 read returns the fixed background document and revision");
+          if(call)check(ui_capability_forget(info.host,call)==UI_STATUS_OK,"C2 read releases its call");}}
+    open_path(&host,argv[2]);pump();legacy_first=ui_workspace_active(host.workspace);
+    open_path(&host,argv[2]);pump();legacy_second=ui_workspace_active(host.workspace);
+    check(legacy_first&&legacy_second&&legacy_first!=legacy_second&&ui_workspace_count(host.workspace)==4,
+        "two independent legacy diagnostic fixtures");
+    send_selection(&host,"select-target",legacy_first,NULL);send_selection(&host,"select-command",legacy_first,"fixture.add");
+    click(host.view,"invoke");pump();
+    check(snapshot_value(&host,legacy_first,"count")==1&&snapshot_value(&host,legacy_second,"count")==0,
+        "legacy diagnostic targets the background fixture");
+    check(host.target==legacy_first&&strstr(host.log?host.log:"","fixture.add"),"fixed target and routed semantic result");
     for(int language=0;language<2;++language){
         ui_app_instance_info_t background={0},active={0};ui_language_info_t queried={0};
         const char *code=language?"zh-CN":"en-US",*other=language?"en-US":"zh-CN";
-        check(get_instance(&host,first,&background)&&get_instance(&host,second,&active),"language pair exists");
+        check(get_instance(&host,legacy_first,&background)&&get_instance(&host,legacy_second,&active),"language pair exists");
         check(ui_host_set_language(background.host,other)==UI_STATUS_OK&&ui_host_set_language(active.host,code)==UI_STATUS_OK,"applications submit independent languages");pump();
         queried.size=sizeof(queried);check(ui_host_get_language(host.chrome_host,&queried)==UI_STATUS_OK&&queried.source==UI_LANGUAGE_APPLICATION&&!strcmp(queried.language,code),"frontend follows active instance language");
         printf("PARAMETER_LANGUAGE active=%s background=%s\n",code,other);
-        test_params(&host,first,language==0);
+        test_params(&host,legacy_first,language==0);
     }
-    click(host.view,"tool-eda.add_block");pump();check(snapshot_value(&host,second,"blocks")==1,"Web toolbar calls active application command");
-    check(ui_web_view_get_element_rect(host.view,"tool-eda.add_block",&control)==UI_STATUS_OK&&control.width<=240,"toolbar respects declared bounded item width");
+    click(host.view,"assistant-toggle");pump();
+    click(host.view,"tool-fixture.increment.tool");pump();
+    check(snapshot_value(&host,legacy_second,"count")==1,"Web toolbar calls active application command");
+    check(ui_web_view_get_element_rect(host.view,"tool-fixture.increment.tool",&control)==UI_STATUS_OK&&control.width<=240,"toolbar respects declared bounded item width");
     printf("Short text tool width: %d\n",control.width);check(control.width<=160,"short text tools remain compact");
     {
         char long_text[12001];json_buffer_t popup={0};
         memset(long_text,'x',sizeof(long_text)-1);long_text[sizeof(long_text)-1]=0;
         append_log(&host,long_text);pump();
         check(host.log&&strlen(host.log)>HOST_DISPLAY_TEXT_LIMIT,"full log storage is retained");
-        check(ui_web_view_get_element_rect(host.view,"tool-eda.add_block",&control)==UI_STATUS_OK&&control.width>0,
+        check(ui_web_view_get_element_rect(host.view,"tool-fixture.increment.tool",&control)==UI_STATUS_OK&&control.width>0,
             "long read-only preview does not interrupt chrome refresh");
         check(create_popup(&host,4,500,300),"long detail popup");
         popup_start(&host,&popup,"Long detail",long_text,0);popup_finish(&host,&popup);
@@ -178,13 +207,15 @@ int wmain(int argc,wchar_t **argv)
         check(host.popup_hwnd!=NULL,"menu dismissal is queued outside JS callback");pump();check(!host.popup_hwnd,"popup dismiss is deferred out of JS callback");}
     click(host.view,"menu");pump();click(host.view,"menu");pump();check(!host.popup_hwnd,"repeated framework menu entry closes");
     click(host.view,"menu");pump();PostMessageW(root,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(800,750));pump();check(!host.popup_hwnd,"outside native click closes framework menu");
-    send_selection(&host,"select-command",first,"eda.clear");confirm_host=&host;confirm_activate=second;confirm_allow=0;
-    SetTimer(root,50,10,confirm_timer);click(host.view,"invoke");pump();check(snapshot_value(&host,first,"blocks")==1,"Web confirmation denial preserves original target");
+    click(host.view,"assistant-toggle");pump();check(ui_workspace_activate(host.workspace,legacy_first)==UI_STATUS_OK,"activate confirmation target");
+    send_selection(&host,"select-target",legacy_first,NULL);
+    send_selection(&host,"select-command",legacy_first,"fixture.destructive");confirm_host=&host;confirm_activate=legacy_second;confirm_allow=0;
+    SetTimer(root,50,10,confirm_timer);click(host.view,"invoke");pump();check(snapshot_value(&host,legacy_first,"count")==1,"Web confirmation denial preserves original target");
     confirm_allow=1;SetTimer(root,51,10,confirm_timer);click(host.view,"invoke");pump();
-    check(snapshot_value(&host,first,"blocks")==0&&snapshot_value(&host,second,"blocks")==1,"Web confirmation approval routes to submitted target despite tab switch");
+    check(snapshot_value(&host,legacy_first,"count")==2&&snapshot_value(&host,legacy_second,"count")==1,"Web confirmation approval routes to submitted target despite tab switch");
     confirm_host=NULL;
-    if(argc>2){
-        open_path(&host,argv[2]);pump();cpp=ui_workspace_active(host.workspace);
+    if(argc>3){
+        open_path(&host,argv[3]);pump();cpp=ui_workspace_active(host.workspace);
         check(cpp&&cpp!=first&&cpp!=second,"C++ application loads");send_selection(&host,"select-target",cpp,NULL);
         send_selection(&host,"select-command",cpp,"fixture.cpp.count");check(click(host.view,"advanced-toggle"),"expand original transaction controls");pump();click(host.view,"begin");pump();
         check(host.transaction_id&&host.transaction_instance==cpp,"begin transaction through Web control");

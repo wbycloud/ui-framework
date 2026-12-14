@@ -38,13 +38,15 @@ int main(void)
     cfg.size=sizeof(cfg);cfg.api_version=UI_FRAMEWORK_API_VERSION;cfg.event_callback=event;a=ui_host_create(&cfg);cfg.event_callback=NULL;b=ui_host_create(&cfg);CHECK(a&&b);if(!a||!b)return 1;
     initial.size=got.size=other.size=sizeof(got);language.size=after_language.size=sizeof(language);
     CHECK(ui_host_get_theme(a,&initial)==UI_STATUS_OK&&initial.mode==UI_THEME_LIGHT&&initial.effective==UI_THEME_LIGHT&&initial.generation==1);
-    CHECK(ui_host_get_language(a,&language)==UI_STATUS_OK);CHECK(initial.background_rgba==0xf7f7f8ff&&initial.focus_rgba==0x0078d4ff);
+    CHECK(ui_host_get_language(a,&language)==UI_STATUS_OK);CHECK(initial.background_rgba==0xf0f3f7ff&&initial.focus_rgba==0x466c9aff);
+    CHECK(initial.surface_rgba==0xffffffff&&initial.text_rgba==0x263142ff&&initial.accent_rgba==0x466c9aff&&initial.selection_rgba==0xdce8f6ff);
     field.size=sizeof(field);field.id="draft";field.kind=UI_VALUE_TEXT;desc.size=sizeof(desc);desc.id="theme.form";desc.kind=UI_COMPONENT_FORM;desc.fields=&field;desc.field_count=1;
     CHECK(ui_component_register(a,&desc,&form)==UI_STATUS_OK);value.size=sizeof(value);value.kind=UI_VALUE_TEXT;value.text="Keep draft 中文";CHECK(ui_component_set_field(form,"draft",&value)==UI_STATUS_OK);
     before.size=after.size=sizeof(before);CHECK(ui_component_get_state(form,&before)==UI_STATUS_OK);
     CHECK(ui_host_set_theme_callback(a,notice,NULL)==UI_STATUS_OK);CHECK(ui_host_set_theme(a,UI_THEME_DARK)==UI_STATUS_OK);CHECK(notices==1&&events==1);
     CHECK(ui_host_get_theme(a,&got)==UI_STATUS_OK&&got.mode==UI_THEME_DARK&&got.effective==UI_THEME_DARK&&got.generation==2);
-    CHECK(got.background_rgba==0x202020ff&&got.text_rgba==0xedededff&&got.focus_rgba==0x60b7ffff&&got.selection_rgba==0x263e50ff);
+    CHECK(got.background_rgba==0x151b24ff&&got.text_rgba==0xdee6eeff&&got.focus_rgba==0x89aeddff&&got.selection_rgba==0x30465eff);
+    CHECK(got.surface_rgba==0x1e2732ff&&got.accent_rgba==0x89aeddff);
     CHECK(ui_host_set_theme(a,UI_THEME_DARK)==UI_STATUS_OK&&notices==1);CHECK(ui_host_refresh_theme(a)==UI_STATUS_OK&&notices==1);
     CHECK(ui_host_get_theme(b,&other)==UI_STATUS_OK&&other.mode==UI_THEME_LIGHT&&other.generation==1);
     CHECK(ui_host_set_theme(a,(ui_theme_mode_t)99)==UI_STATUS_INVALID_ARGUMENT);CHECK(ui_host_set_theme(a,(ui_theme_mode_t)-1)==UI_STATUS_INVALID_ARGUMENT);

@@ -223,7 +223,15 @@ int wmain(int argc,wchar_t **argv)
             e.size=sizeof(e);e.kind=UI_INPUT_WHEEL;e.x=p.clip.x+5;e.y=p.clip.y+5;e.wheel_delta=-120;
             CHECK(ui_component_dispatch_input(table,&e)==UI_STATUS_OK);e.modifiers=UI_INPUT_MODIFIER_SHIFT;
             CHECK(ui_component_dispatch_input(table,&e)==UI_STATUS_OK);}
-        CHECK(ui_component_expand(tree,iterations%100+1,(iterations/100)%2==0)==UI_STATUS_OK);
+        /* Activation can replace the primed root page with the visible range. */
+        unsigned root_index=iterations%100;
+        ui_component_state_t tree_state={0};tree_state.size=sizeof(tree_state);
+        CHECK(ui_component_get_state(tree,&tree_state)==UI_STATUS_OK&&tree_state.first==0);
+        if(root_index>=tree_state.row_count){
+            CHECK(ui_component_query(tree,0,0,100,0,0)==UI_STATUS_OK);
+            CHECK(ui_component_get_state(tree,&tree_state)==UI_STATUS_OK&&tree_state.row_count==100);
+        }
+        CHECK(ui_component_expand(tree,root_index+1,(iterations/100)%2==0)==UI_STATUS_OK);
         if(iterations%8==0)refresh_program_denied(&window,active);
         pump_for(5);ui_workspace_poll(window.workspace);++iterations;
         if(GetTickCount64()>=next_sample){sample_resources(&a,GetTickCount64()-started,iterations);sample_resources(&b,GetTickCount64()-started,iterations);next_sample=GetTickCount64()+1000;}

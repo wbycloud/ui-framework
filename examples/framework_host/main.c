@@ -30,6 +30,7 @@
 #include "br2_meter_config.h"
 /* The framework shell consumes registrations; SDK applications never use this header. */
 #include "../../src/ui_internal.h"
+#include "../../src/platform/win32_motion.h"
 
 enum { ID_OPEN=0x1001, ID_CLOSE, ID_EXIT, ID_NEXT, ID_PREVIOUS };
 #ifndef UI_UHA_PROJECTION_PROBE
@@ -98,7 +99,7 @@ typedef struct host_window {
     uint64_t title_popup_instance;
     ui_language_info_t popup_language;
     char *command,*params,*log;
-    int refreshing,refresh_pending,exiting,dark,app_window,assistant_expanded,assistant_manual,ai_general;
+    int refreshing,refresh_pending,refresh_queued,exiting,dark,app_window,assistant_expanded,assistant_manual,ai_general;
     char *ai_general_state,*ai_general_active;
     uint64_t ai_assistant_binding;char ai_assistant_binding_hash[65];
     uint64_t ai_assistant_generation;
@@ -131,6 +132,7 @@ typedef struct host_window {
     wchar_t recent_file[4096];
     WNDPROC web_proc;
     int max_pressed,max_hover;
+    ui_window_fade_t popup_fade;
     HHOOK menu_hook;
     RECT menu_anchor;
     HWND menu_previous_focus;
@@ -354,7 +356,10 @@ static void instance_label(host_window_t *s,const ui_app_instance_info_t *info,c
     snprintf(out,capacity,"%s #%llu%s",title,(unsigned long long)info->instance_id,info->closing?tr(s," · 关闭中"):"");
 }
 static void schedule_refresh(host_window_t *s)
-{if(!s->refresh_pending&&s->hwnd){s->refresh_pending=1;PostMessageW(s->hwnd,HOST_REFRESH_MESSAGE,0,0);}}
+{
+    s->refresh_pending=1;
+    if(!s->refresh_queued&&s->hwnd)s->refresh_queued=PostMessageW(s->hwnd,HOST_REFRESH_MESSAGE,0,0)!=0;
+}
 static void append_log(host_window_t *s,const char *text)
 {
     size_t old=s->log?strlen(s->log):0,added=text?strlen(text):0;char *memory;
@@ -408,6 +413,9 @@ static LRESULT CALLBACK popup_proc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp)
     host_window_t *s=(host_window_t *)GetWindowLongPtrW(hwnd,GWLP_USERDATA);
     if(message==WM_NCCREATE){s=(host_window_t *)((CREATESTRUCTW *)lp)->lpCreateParams;SetWindowLongPtrW(hwnd,GWLP_USERDATA,(LONG_PTR)s);}
     if(!s)return DefWindowProcW(hwnd,message,wp,lp);
+    if(s->popup_hwnd==hwnd && message==WM_TIMER && wp==UI_WINDOW_FADE_TIMER){
+        ui_window_fade_tick(hwnd,&s->popup_fade);return 0;
+    }
     if(message==WM_ACTIVATE&&LOWORD(wp)==WA_INACTIVE&&s->popup_kind==1&&(HWND)lp!=s->hwnd){s->menu_previous_focus=NULL;SendMessageW(hwnd,WM_CLOSE,0,0);return 0;}
     if(message==WM_CLOSE){
         if(s->confirm_waiting)s->confirm_answer=-1;
@@ -430,14 +438,14 @@ static void close_popup(host_window_t *s)
     if(s->popup_hwnd||s->popup_view)++s->popup_token;
     if(s->popup_view){ui_web_view_destroy(s->popup_view);s->popup_view=NULL;}
     if(s->popup_backend){ui_light_web_backend_destroy(s->popup_backend);s->popup_backend=NULL;}
-    if(s->popup_hwnd){HWND window=s->popup_hwnd;s->popup_hwnd=NULL;DestroyWindow(window);}s->popup_kind=0;
+    if(s->popup_hwnd){HWND window=s->popup_hwnd;ui_window_fade_stop(window,&s->popup_fade);s->popup_hwnd=NULL;DestroyWindow(window);}s->popup_kind=0;
     if(s->menu_previous_focus&&IsWindow(s->menu_previous_focus)&&IsWindowVisible(s->menu_previous_focus)&&IsWindowEnabled(s->menu_previous_focus))SetFocus(s->menu_previous_focus);s->menu_previous_focus=NULL;
 }
 static int create_popup(host_window_t *s,int kind,int width,int height)
 {
     WNDCLASSW wc;RECT owner,client;int x,y;ui_rect_t view_rect;
     if(s->confirm_waiting)return 0;close_popup(s);{ui_app_instance_info_t info;if(get_instance(s,ui_workspace_active(s->workspace),&info))(void)ui_host_close_menu(info.host);}memset(&wc,0,sizeof(wc));
-    wc.lpfnWndProc=popup_proc;wc.hInstance=GetModuleHandleW(NULL);wc.lpszClassName=L"UiFramework.WebPopup.v2";
+    wc.style=CS_DROPSHADOW;wc.lpfnWndProc=popup_proc;wc.hInstance=GetModuleHandleW(NULL);wc.lpszClassName=L"UiFramework.WebPopup.v2";
     wc.hCursor=LoadCursorW(NULL,MAKEINTRESOURCEW(32512));
     if(!RegisterClassW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return 0;
     GetWindowRect(s->hwnd,&owner);GetClientRect(s->hwnd,&client);
@@ -446,9 +454,11 @@ static int create_popup(host_window_t *s,int kind,int width,int height)
     if(height<80)height=80;
     x=kind==3?owner.left+(owner.right-owner.left-MulDiv(width,(int)s->dpi,96))/2:owner.left+12;
     y=kind==3?owner.top+(owner.bottom-owner.top-MulDiv(height,(int)s->dpi,96))/2:owner.top+MulDiv(76,(int)s->dpi,96);
-    s->popup_hwnd=CreateWindowExW(WS_EX_TOOLWINDOW,wc.lpszClassName,L"",WS_POPUP|WS_BORDER|WS_CLIPCHILDREN,
+    s->popup_hwnd=CreateWindowExW(WS_EX_TOOLWINDOW,wc.lpszClassName,L"",WS_POPUP|WS_CLIPCHILDREN,
         x,y,MulDiv(width,(int)s->dpi,96),MulDiv(height,(int)s->dpi,96),s->hwnd,NULL,wc.hInstance,s);
-    if(!s->popup_hwnd)return 0;s->popup_kind=kind;s->popup_language=s->chrome_host->language;++s->popup_token;
+    if(!s->popup_hwnd)return 0;
+    ui_window_system_frame(s->popup_hwnd,TRUE);
+    s->popup_kind=kind;s->popup_language=s->chrome_host->language;++s->popup_token;
     s->popup_view=create_view(s,s->popup_hwnd,&s->popup_backend);if(!s->popup_view){close_popup(s);return 0;}
     GetClientRect(s->popup_hwnd,&client);view_rect.x=view_rect.y=0;
     view_rect.width=MulDiv(client.right,96,(int)s->dpi);view_rect.height=MulDiv(client.bottom,96,(int)s->dpi);
@@ -458,7 +468,21 @@ static int create_popup(host_window_t *s,int kind,int width,int height)
         s->menu_anchor.left=origin.x+MulDiv(at.x,(int)s->dpi,96);s->menu_anchor.top=origin.y+MulDiv(at.y,(int)s->dpi,96);
         s->menu_anchor.right=s->menu_anchor.left+MulDiv(at.width,(int)s->dpi,96);s->menu_anchor.bottom=s->menu_anchor.top+MulDiv(at.height,(int)s->dpi,96);
         pointer_menu=s;s->menu_hook=SetWindowsHookExW(WH_GETMESSAGE,host_menu_messages,NULL,GetCurrentThreadId());if(!s->menu_hook){close_popup(s);return 0;}}
-    ShowWindow(s->popup_hwnd,SW_SHOW);if(kind==1&&IsWindowVisible(s->hwnd))SetFocus((HWND)ui_web_view_native_handle(s->popup_view));return 1;
+    return 1;
+}
+static void show_ready_popup(host_window_t *s)
+{
+    /* A transient menu can fade without layering the application or a GL
+       surface. Keep modal confirmations fully legible on their first frame. */
+    if(s->popup_kind!=3 && ui_window_motion_enabled()){
+        LONG_PTR style=GetWindowLongPtrW(s->popup_hwnd,GWL_EXSTYLE);
+        SetWindowLongPtrW(s->popup_hwnd,GWL_EXSTYLE,style|WS_EX_LAYERED);
+        if(ui_window_fade_apply(s->popup_hwnd,&s->popup_fade,176))
+            ui_window_fade_to(s->popup_hwnd,&s->popup_fade,255,TRUE);
+        else SetWindowLongPtrW(s->popup_hwnd,GWL_EXSTYLE,style);
+    }
+    ShowWindow(s->popup_hwnd,SW_SHOW);
+    if(s->popup_kind==1&&IsWindowVisible(s->hwnd))SetFocus((HWND)ui_web_view_native_handle(s->popup_view));
 }
 static void popup_start(host_window_t *s,json_buffer_t *json,const char *title,const char *detail,int confirm)
 {
@@ -473,7 +497,11 @@ static void popup_item(json_buffer_t *json,int *count,const char *title,const ch
     json_append(json,",\"command\":");json_string(json,command);json_append(json,"}");
 }
 static void popup_finish(host_window_t *s,json_buffer_t *json)
-{json_append(json,"]}");(void)post_json(s->popup_view,json);}
+{
+    json_append(json,"]}");
+    if(!post_json(s->popup_view,json)){close_popup(s);return;}
+    if(s->popup_hwnd && !IsWindowVisible(s->popup_hwnd))show_ready_popup(s);
+}
 static void show_error(host_window_t *s,const char *text)
 {
     json_buffer_t json={0};append_log(s,text);(void)snprintf(s->reported_error,sizeof(s->reported_error),"%s",text);
@@ -521,7 +549,9 @@ static void state_menu_group(const ui_menu_model_entry_t *entry,void *data)
     menu_state_writer_t *writer=(menu_state_writer_t *)data;json_buffer_t *json=writer->json;uint64_t hash=UINT64_C(1469598103934665603);const unsigned char *cursor=(const unsigned char *)entry->path;
     wchar_t title[4096];SIZE extent={0};int width=32;
     if(MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,entry->title,-1,title,4096)&&GetTextExtentPoint32W(writer->dc,title,(int)wcslen(title),&extent)){
-        width=(extent.cx*96+(int)writer->dpi-1)/(int)writer->dpi+16;if(width<32)width=32;if(width>220)width=220;}
+        int inset=MulDiv(8,(int)writer->dpi,96);
+        width=((extent.cx+2*inset)*96+(int)writer->dpi-1)/(int)writer->dpi;
+        if(width<32)width=32;if(width>220)width=220;}
     while(*cursor){hash^=*cursor++;hash*=UINT64_C(1099511628211);}if(writer->count++)json_append(json,",");
     json_format(json,"{\"key\":\"%llu\",\"path\":",(unsigned long long)hash);json_string(json,entry->path);json_append(json,",\"title\":");json_string(json,entry->title);json_format(json,",\"width\":%d}",width);
 }
@@ -550,7 +580,8 @@ static void state_panels(json_buffer_t *json,ui_app_instance_info_t *info)
         if(count++)json_append(json,",");
         json_append(json,"{\"id\":");json_string(json,panel->id);json_append(json,",\"title\":");json_string(json,panel->title);
         (void)ui_shell_get_panel_layout(shell,panel->id,&layout);
-        json_format(json,",\"region\":%d,\"floating\":%s,\"collapsed\":%s,\"frame\":",layout.dock_region,floating?"true":"false",layout.collapsed?"true":"false");
+        int gutter=layout.dock_region==UI_LAYOUT_REGION_BOTTOM ? content.y-frame.y-min(28,frame.height) : frame.width-content.width;
+        json_format(json,",\"region\":%d,\"visible\":%s,\"gutter\":%d,\"floating\":%s,\"collapsed\":%s,\"frame\":",layout.dock_region,visible?"true":"false",max(0,min(5,gutter)),floating?"true":"false",layout.collapsed?"true":"false");
         frame.y-=app_menu_height(info);json_rect(json,&frame);json_format(json,",\"group\":\"%llu\",\"tabActive\":%s,\"closed\":%s",(unsigned long long)layout.tab_group_id,layout.tab_active?"true":"false",layout.closed?"true":"false");json_append(json,"}");}
 }
 static const char *command_title(ui_host_t *host,const char *id)
@@ -598,7 +629,7 @@ static void send_state(host_window_t *s,char **layout_state)
         (void)ui_host_get_rect(info.host,UI_LAYOUT_REGION_MENU_BAR,&rect);json_append(&json,",\"menuRect\":");json_rect(&json,&rect);
         (void)ui_host_get_rect(info.host,UI_LAYOUT_REGION_TOOLBAR,&rect);rect.y-=app_menu_height(&info);json_append(&json,",\"toolbarRect\":");json_rect(&json,&rect);
         (void)ui_host_get_rect(info.host,UI_LAYOUT_REGION_STATUS_BAR,&rect);rect.y-=app_menu_height(&info);json_append(&json,",\"statusRect\":");json_rect(&json,&rect);
-        json_append(&json,",\"menuGroups\":[");{HDC dc=GetDC(s->hwnd);HFONT font=CreateFontW(-MulDiv(13,(int)s->dpi,96),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");HGDIOBJ previous=SelectObject(dc,font);menu_state_writer_t writer={&json,0,dc,s->dpi};if(ui_host_visit_menu(info.host,"",state_menu_group,&writer)!=UI_STATUS_OK)json.failed=1;SelectObject(dc,previous);DeleteObject(font);ReleaseDC(s->hwnd,dc);}json_append(&json,"]");
+        json_append(&json,",\"menuGroups\":[");{HDC dc=GetDC(s->hwnd);HFONT font=CreateFontW(-MulDiv(14,(int)s->dpi,96),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");HGDIOBJ previous=SelectObject(dc,font);menu_state_writer_t writer={&json,0,dc,s->dpi};if(ui_host_visit_menu(info.host,"",state_menu_group,&writer)!=UI_STATUS_OK)json.failed=1;SelectObject(dc,previous);DeleteObject(font);ReleaseDC(s->hwnd,dc);}json_append(&json,"]");
         json_append(&json,",\"tools\":[");state_tools(&json,info.host);json_append(&json,"],\"panels\":[");state_panels(&json,&info);json_append(&json,"],\"status\":");json_string(&json,ui_host_status_text(info.host));
     }else json_append(&json,",\"activeLabel\":\"\",\"menuGroups\":[],\"tools\":[],\"panels\":[]");
     if(s->app_window)json_append(&json,",\"appWindow\":true");
@@ -618,21 +649,44 @@ static void cut_region(HRGN full,const ui_rect_t *rect,uint32_t dpi,int offset_x
     right=MulDiv(rect->x+rect->width+offset_x,(int)dpi,96);bottom=MulDiv(rect->y+rect->height+offset_y,(int)dpi,96);
     hole=CreateRectRgn(left,top,right,bottom);if(hole){CombineRgn(full,full,hole,RGN_DIFF);DeleteObject(hole);}
 }
-static void update_region(host_window_t *s)
+static void update_region(host_window_t *s,int drag_frame)
 {
-    RECT client;HRGN region;ui_app_instance_info_t info;
+    RECT client;HRGN region,previous;ui_app_instance_info_t info;HWND content_window=NULL;
     if(!s->web_hwnd)return;GetClientRect(s->hwnd,&client);region=CreateRectRgn(0,0,client.right,client.bottom);if(!region)return;
     if(get_instance(s,ui_workspace_active(s->workspace),&info)&&!info.closing){ui_rect_t main;ui_panel_entry_t *panel;ui_shell_t *shell=ui_host_get_shell(info.host);
+        content_window=(HWND)info.host->native_parent;
         if(ui_host_get_rect(info.host,UI_LAYOUT_REGION_MAIN,&main)==UI_STATUS_OK)cut_region(region,&main,s->dpi,s->workspace_rect.x,s->workspace_rect.y);
         for(panel=info.host->panels;panel;panel=panel->next){ui_rect_t frame={0},content={0};int visible=0,floating=0;
             if(ui_shell_get_slot_state(shell,panel->id,&frame,&content,&visible,&floating)==UI_STATUS_OK&&visible&&!floating)
                 cut_region(region,&content,s->dpi,s->workspace_rect.x,s->workspace_rect.y);}}
-    if(!SetWindowRgn(s->web_hwnd,region,TRUE))DeleteObject(region);
-    SetWindowPos(s->web_hwnd,HWND_TOP,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
+    previous=CreateRectRgn(0,0,0,0);
+    if(previous&&GetWindowRgn(s->web_hwnd,previous)==ERROR)
+        SetRectRgn(previous,0,0,client.right,client.bottom);
+    if(previous&&EqualRgn(previous,region))DeleteObject(region);
+    else {
+        /* Children may have painted at their new size while still clipped by
+           the old chrome. Repaint the newly uncovered pixels after the cut. */
+        int damage=previous?CombineRgn(previous,previous,region,RGN_DIFF):ERROR;
+        if(!SetWindowRgn(s->web_hwnd,region,TRUE))DeleteObject(region);
+        else if(content_window&&damage!=NULLREGION){
+            POINT offset={0,0};MapWindowPoints(s->web_hwnd,content_window,&offset,1);
+            if(damage!=ERROR)damage=OffsetRgn(previous,offset.x,offset.y);
+            RedrawWindow(content_window,NULL,damage==ERROR?NULL:previous,RDW_INVALIDATE|RDW_ALLCHILDREN|(drag_frame?0:RDW_UPDATENOW));
+        }
+    }
+    if(previous)DeleteObject(previous);
+    if(GetWindow(s->web_hwnd,GW_HWNDPREV))
+        SetWindowPos(s->web_hwnd,HWND_TOP,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
+    if(drag_frame&&content_window){
+        /* Present the new caption and the dirty child surfaces in this turn.
+           Input can keep the ordinary low-priority WM_PAINT queue busy. */
+        UpdateWindow(s->web_hwnd);
+        RedrawWindow(content_window,NULL,NULL,RDW_ALLCHILDREN|RDW_UPDATENOW);
+    }
 }
-static void layout(host_window_t *s)
+static void layout_frame(host_window_t *s,int drag_frame)
 {
-    RECT client;int width,height,active_changed;ui_rect_t rect;char *layout_state=NULL;
+    RECT client;int width,height,active_changed,workspace_changed=0;ui_rect_t rect;char *layout_state=NULL;
     if(!s->view||!s->workspace||s->refreshing)return;s->refreshing=1;
     {uint64_t active=ui_workspace_active(s->workspace);active_changed=active!=s->displayed_instance;if(active_changed&&s->popup_kind==1)close_popup(s);s->displayed_instance=active;}GetClientRect(s->hwnd,&client);
     width=MulDiv(client.right,96,(int)s->dpi);height=MulDiv(client.bottom,96,(int)s->dpi);
@@ -645,10 +699,13 @@ static void layout(host_window_t *s)
     if(ui_web_view_get_element_rect(s->view,"workspace",&rect)==UI_STATUS_OK){
         if(rect.width<0)rect.width=0;if(rect.height<0)rect.height=0;{ui_app_instance_info_t info;if(get_instance(s,ui_workspace_active(s->workspace),&info)){int menu=app_menu_height(&info);rect.y-=menu;rect.height+=menu;}}size_t instances=ui_workspace_count(s->workspace);
         if(active_changed||s->workspace_dpi!=s->dpi||s->layout_instances!=instances||memcmp(&s->workspace_rect,&rect,sizeof(rect))){
+            workspace_changed=1;
             if(ui_workspace_set_rect(s->workspace,&rect,s->dpi)==UI_STATUS_OK){s->workspace_rect=rect;s->workspace_dpi=s->dpi;s->layout_instances=instances;}
         }}
-    send_state(s,&layout_state);free(layout_state);update_region(s);s->refreshing=0;
+    if(!drag_frame||workspace_changed||!s->ai_display_valid)send_state(s,&layout_state);
+    free(layout_state);update_region(s,drag_frame);s->refreshing=0;
 }
+static void layout(host_window_t *s){layout_frame(s,0);}
 static void refresh_workspace(void *data)
 {host_window_t *s=(host_window_t *)data;(void)ui_host_hide_tooltip(s->chrome_host);if(s->title_popup_instance){s->title_popup_instance=0;close_popup(s);}schedule_refresh(s);}
 static void on_result(uint64_t id,const ui_result_t *result,void *data)
@@ -669,6 +726,13 @@ static void on_event(uint64_t id,const char *event,const char *json,void *data)
     if(!strncmp(event,"ui.host.",8)||!strncmp(event,"ui.commands.",12)||!strncmp(event,"ui.image.",9)||!strncmp(event,"ui.components.",14)){if(!s->refreshing)schedule_refresh(s);return;}
     json_format(&line,"[#%llu] ",(unsigned long long)id);json_append(&line,event);json_append(&line," ");json_append(&line,json);
     if(!line.failed)append_log(s,line.text);free(line.text);
+    if(!strcmp(event,"ui.shell.changed")&&!s->refreshing){
+        ui_app_instance_info_t info;
+        if(get_instance(s,id,&info)&&info.active&&!info.closing&&info.host->native_parent&&GetCapture()==(HWND)info.host->native_parent){
+            s->refresh_pending=0;
+            layout_frame(s,1);
+        }
+    }
 }
 static void on_progress(uint64_t id,uint64_t request,int percent,const char *text,void *data)
 {
@@ -682,6 +746,7 @@ static int on_confirm(uint64_t id,const char *command,const char *params,ui_assi
     ui_app_instance_info_t owner;if(get_instance(s,id,&owner))(void)ui_host_get_language(owner.host,&s->popup_language);
     json_format(&detail,ui_language_lookup(s->popup_language.language,"目标实例 #%llu\n命令："),(unsigned long long)id);json_append(&detail,command);json_append(&detail,ui_language_lookup(s->popup_language.language,"\n参数："));json_append(&detail,params);
     popup_start(s,&json,ui_language_lookup(s->popup_language.language,"允许助手执行此操作？"),detail.text?detail.text:"",1);popup_finish(s,&json);free(detail.text);
+    if(!s->popup_hwnd)return 0;
     s->confirm_answer=0;s->confirm_waiting=1;EnableWindow(s->hwnd,FALSE);
     /* The application dispatch scope protects its module during this modal loop. */
     while(!s->confirm_answer){int received=GetMessageW(&message,NULL,0,0);
@@ -757,7 +822,7 @@ static void transaction_action(host_window_t *s,const char *action)
 }
 static void menu_popup(host_window_t *s)
 {
-    json_buffer_t json={0};int count=0;if(!create_popup(s,1,360,212))return;anchor_popup(s,"menu");s->selector_page=0;popup_start(s,&json,tr(s,"宿主选项"),tr(s,"应用菜单位于标签栏下方"),0);
+    json_buffer_t json={0};int count=0;if(!create_popup(s,1,360,8*28+10))return;anchor_popup(s,"menu");s->selector_page=0;popup_start(s,&json,tr(s,"宿主选项"),tr(s,"应用菜单位于标签栏下方"),0);
     popup_item(&json,&count,tr(s,"浏览网页"),"browse",0,NULL);
     popup_item(&json,&count,tr(s,"打开应用包… · Ctrl+Shift+O"),"open",0,NULL);
     popup_item(&json,&count,tr(s,"关闭当前标签 · Ctrl+W"),"close",ui_workspace_active(s->workspace),NULL);
@@ -916,6 +981,9 @@ static LRESULT CALLBACK host_proc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp)
     if(!s)return DefWindowProcW(hwnd,message,wp,lp);
     switch(message){
     case WM_WINDOWPOSCHANGING:if(s->chrome_host)(void)ui_host_hide_tooltip(s->chrome_host);break;
+    case WM_ENTERSIZEMOVE:
+        if(s->popup_kind==1)close_popup(s);
+        break;
     case WM_NCCALCSIZE:{RECT *r=wp?&((NCCALCSIZE_PARAMS *)lp)->rgrc[0]:(RECT *)lp;
         if(IsZoomed(hwnd)){MONITORINFO mi={sizeof(mi)};if(GetMonitorInfoW(MonitorFromWindow(hwnd,MONITOR_DEFAULTTONEAREST),&mi))*r=mi.rcWork;}
         else{LONG top=r->top;(void)DefWindowProcW(hwnd,message,wp,lp);r->top=top;}return 0;}
@@ -941,7 +1009,7 @@ static LRESULT CALLBACK host_proc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp)
         s->view=create_view(s,hwnd,&s->backend);if(!s->view){destroy_chrome(s);return -1;}s->web_hwnd=(HWND)ui_web_view_native_handle(s->view);
         DragAcceptFiles(s->web_hwnd,TRUE);
         s->web_proc=(WNDPROC)SetWindowLongPtrW(s->web_hwnd,GWLP_WNDPROC,(LONG_PTR)chrome_web_proc);
-        {MARGINS margins={1,1,1,1};(void)DwmExtendFrameIntoClientArea(hwnd,&margins);}
+        {MARGINS margins={1,1,1,1};(void)DwmExtendFrameIntoClientArea(hwnd,&margins);ui_window_system_frame(hwnd,FALSE);}
         memset(&workspace,0,sizeof(workspace));workspace.size=sizeof(workspace);workspace.native_parent=hwnd;
         workspace.user_data=s;workspace.result=on_result;workspace.event=on_event;workspace.progress=on_progress;
         workspace.confirm=on_confirm;workspace.changed=refresh_workspace;workspace.max_permission=UI_ASSISTANT_PERMISSION_DESTRUCTIVE;
@@ -955,10 +1023,16 @@ static LRESULT CALLBACK host_proc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp)
     case WM_DPICHANGED:{RECT *rect=(RECT *)lp;s->dpi=LOWORD(wp);close_popup(s);
         SetWindowPos(hwnd,NULL,rect->left,rect->top,rect->right-rect->left,rect->bottom-rect->top,SWP_NOZORDER|SWP_NOACTIVATE);layout(s);return 0;}
     case HOST_ACTION_MESSAGE:{host_action_t *action=(host_action_t *)lp;if(s->workspace&&action)process_action(s,action);action_free(action);return 0;}
+    case WM_DWMCOMPOSITIONCHANGED:{
+        MARGINS margins={1,1,1,1};(void)DwmExtendFrameIntoClientArea(hwnd,&margins);
+        ui_window_system_frame(hwnd,FALSE);break;}
     case WM_SETTINGCHANGE:case WM_THEMECHANGED:
+        ui_window_system_frame(hwnd,FALSE);
+        if(s->popup_hwnd && s->popup_fade.running && !ui_window_motion_enabled())
+            ui_window_fade_to(s->popup_hwnd,&s->popup_fade,255,FALSE);
         if(s->chrome_host)(void)ui_host_refresh_theme(s->chrome_host);
         if(s->workspace){ui_app_instance_info_t themed;for(size_t n=0;n<ui_workspace_count(s->workspace);++n)if(get_instance(s,ui_workspace_instance_at(s->workspace,n),&themed))(void)ui_host_refresh_theme(themed.host);schedule_refresh(s);}break;
-    case HOST_REFRESH_MESSAGE:s->refresh_pending=0;layout(s);return 0;
+    case HOST_REFRESH_MESSAGE:s->refresh_queued=0;if(s->refresh_pending){s->refresh_pending=0;layout(s);}return 0;
     case WM_COMMAND:switch(LOWORD(wp)){
         case ID_OPEN:open_dialog(s);return 0;case ID_CLOSE:(void)ui_workspace_close(s->workspace,ui_workspace_active(s->workspace),UI_APP_CLOSE_TAB);return 0;
         case ID_EXIT:PostMessageW(hwnd,WM_CLOSE,0,0);return 0;case ID_NEXT:switch_tab(s,1);return 0;case ID_PREVIOUS:switch_tab(s,-1);return 0;}break;
