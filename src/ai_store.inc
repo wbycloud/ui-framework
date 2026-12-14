@@ -142,7 +142,8 @@ static char *ai_store_page(ui_ai_service_t *s,const ai_command_t *command)
  int chat=command->history==UI_AI_MESSAGES&&command->id[0];
  const char *chat_sql="SELECT m.seq,m.run_id,m.role,m.content,m.op_id,"
    "(r.terminal=1 AND r.outcome='completed' AND r.targets='[]' AND json_extract(r.plan,'$.assistant_send')='composer'"
-   " AND json_extract(r.plan,'$.attachments')='[]') FROM messages m JOIN runs r ON r.id=m.run_id"
+   " AND json_extract(r.plan,'$.attachments')='[]'),json_extract(r.plan,'$.history')"
+   " FROM messages m JOIN runs r ON r.id=m.run_id"
    " WHERE (?1=0 OR m.seq<?1) AND substr(r.client,1,33)=?3||'-' ORDER BY m.seq DESC LIMIT ?2";
  if(!ai_statement(s,chat?chat_sql:sql[command->history],&q))goto done;sqlite3_bind_int64(q,1,(sqlite3_int64)command->after);sqlite3_bind_int(q,2,(int)command->limit+1);
  if(chat)ai_bind(q,3,command->id);
@@ -152,7 +153,12 @@ static char *ai_store_page(ui_ai_service_t *s,const ai_command_t *command)
   if(command->history==UI_AI_MESSAGES){yyjson_mut_obj_add_strcpy(d,row,"role",(const char *)sqlite3_column_text(q,2));yyjson_mut_obj_add_strcpy(d,row,"content",(const char *)sqlite3_column_text(q,3));yyjson_mut_obj_add_strcpy(d,row,"operation_id",(const char *)sqlite3_column_text(q,4));}
   else if(command->history==UI_AI_RUNS){yyjson_mut_obj_add_strcpy(d,row,"client_request_id",(const char *)sqlite3_column_text(q,2));yyjson_mut_obj_add_int(d,row,"phase",sqlite3_column_int(q,3));yyjson_mut_obj_add_strcpy(d,row,"outcome",(const char *)sqlite3_column_text(q,4));yyjson_mut_obj_add_strcpy(d,row,"input",(const char *)sqlite3_column_text(q,5));yyjson_mut_obj_add_bool(d,row,"terminal",sqlite3_column_int(q,6)!=0);}
   else{yyjson_mut_obj_add_strcpy(d,row,"type",(const char *)sqlite3_column_text(q,2));yyjson_mut_obj_add_strcpy(d,row,"payload",(const char *)sqlite3_column_text(q,3));yyjson_mut_obj_add_bool(d,row,"terminal",sqlite3_column_int(q,4)!=0);}
-  if(chat)yyjson_mut_obj_add_bool(d,row,"plain_turn",sqlite3_column_int(q,5)!=0);
+  if(chat){
+   int plain=sqlite3_column_int(q,5)!=0;
+   yyjson_mut_obj_add_bool(d,row,"plain_turn",plain);
+   if(plain&&!strcmp((const char *)sqlite3_column_text(q,2),"assistant")&&sqlite3_column_type(q,6)==SQLITE_TEXT&&sqlite3_column_bytes(q,6)<=128)
+    yyjson_mut_obj_add_strcpy(d,row,"quoted",(const char *)sqlite3_column_text(q,6));
+  }
   encoded=yyjson_mut_val_write(row,0,&bytes);if(!encoded)goto done;free(encoded);
   if(bytes+1>AI_PAGE-4096-used){if(!used)goto done;more=1;break;}
   if(chat)yyjson_mut_arr_prepend(rows,row);else yyjson_mut_arr_add_val(rows,row);used+=bytes+1;next=id;

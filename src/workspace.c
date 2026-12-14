@@ -69,6 +69,7 @@ struct ui_workspace {
     uint64_t active_id;
     ui_rect_t rect;
     uint32_t dpi;
+    ui_density_t default_density;
     DWORD thread_id;
     int title_changing;
     int depth, polling, deferred_poll;
@@ -457,6 +458,7 @@ static ui_status_t create_instance(ui_workspace_t *w, app_module_t *m,
     p->context.host = ui_host_create(&host);
     if (!p->context.host) { DestroyWindow(p->container); free(p); return error_text(w, UI_STATUS_PLATFORM_ERROR, "Cannot create application host"); }
     p->context.host->run_mode=w->config.run_mode;
+    p->context.host->density=(int)w->default_density;
     ui_capabilities_set_instance(p->context.host,p->context.instance_id);
     p->context.host->dispatch_idle = host_idle;
     p->context.host->dispatch_idle_data = w;
@@ -744,6 +746,14 @@ ui_status_t ui_workspace_set_instance_title(ui_workspace_t *w,uint64_t id,const 
     free(p->title);p->title=copy;w->title_changing=1;changed(w);w->title_changing=0;
     return UI_STATUS_OK;
 }
+ui_status_t ui_workspace_set_default_density(ui_workspace_t *w,ui_density_t density)
+{
+    if(!w||w->thread_id!=GetCurrentThreadId()||
+       (density!=UI_DENSITY_COMPACT&&density!=UI_DENSITY_COMFORTABLE))return UI_STATUS_INVALID_ARGUMENT;
+    w->default_density=density;
+    return UI_STATUS_OK;
+}
+
 ui_status_t ui_workspace_set_rect(ui_workspace_t *w, const ui_rect_t *rect, uint32_t dpi)
 {
     app_instance_t *p; ui_status_t result = UI_STATUS_OK;

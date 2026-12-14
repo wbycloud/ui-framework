@@ -97,6 +97,23 @@ static void cache_page_case(host_window_t *s,const char *id,const char *preview)
  cache_project(s,NULL);yyjson_doc *d=yyjson_read(preview,strlen(preview),0);yyjson_val *input=yyjson_obj_get(yyjson_obj_get(yyjson_doc_get_root(d),"request"),"input");json_buffer_t history={0};json_append(&history,"所选历史序号：2、4\n以下按实际请求顺序列出所选历史全文：\n");for(unsigned i=0;i<2;++i){yyjson_val *v=yyjson_arr_get(input,i);CHECK(strlen(yyjson_get_str(yyjson_obj_get(v,"content")))==50000);json_format(&history,"片段 %u · %s\n",i+1,yyjson_get_str(yyjson_obj_get(v,"role")));json_append(&history,yyjson_get_str(yyjson_obj_get(v,"content")));json_append(&history,"\n");}cache_page_value(s,history.text,2);free(history.text);yyjson_doc_free(d);CHECK(shown(s,"ai-task-state",id));cache_zero(s);--s->ai->methods;
  click(s,"ai-detail-toggle");CHECK(bound(s));cache_details(s,preview);CHECK(s->ai_preview_ready&&s->ai_draft&&draft&&!strcmp(s->ai_draft,draft));CHECK(shown(s,"ai-input","CACHE-DRAFT-未提交"));cache_zero(s);if(!failures){CHECK(ui_ai_model_fixture_light(s->ai,s->view,"ai-model-confirm")==UI_STATUS_OK);CHECK(ui_ai_model_fixture_light(s->ai,s->view,"ai-model-confirm")!=UI_STATUS_OK);CHECK(model_wait(s,"\"terminal\":true"));CHECK(s->ai->model_config->requests==1);}free(draft);
 }
+/* Retyping identical content after submitting B creates a new draft. Compare
+ * every other field, then require byte identity across the interrupted render. */
+static void cache_redraft(const char *first,const char *current)
+{
+ yyjson_doc *a=first?yyjson_read(first,strlen(first),0):NULL;
+ yyjson_doc *b=current?yyjson_read(current,strlen(current),0):NULL;
+ yyjson_val *left=yyjson_doc_get_root(a),*right=yyjson_doc_get_root(b);
+ yyjson_val *va=yyjson_obj_get(left,"draftVersion"),*vb=yyjson_obj_get(right,"draftVersion"),*key,*v;
+ int newer=yyjson_is_str(va)&&yyjson_get_len(va)&&yyjson_is_str(vb)&&yyjson_get_len(vb)&&!yyjson_equals(va,vb);
+ size_t i,n,equal=0;
+ yyjson_obj_foreach(left,i,n,key,v){
+  if(!yyjson_equals_str(key,"draftVersion")&&yyjson_equals(v,yyjson_obj_get(right,yyjson_get_str(key))))++equal;
+ }
+ fprintf(stderr,"Retyped draft changed_version=%d unchanged_fields=%zu total=%zu\n",newer,equal,yyjson_obj_size(left));
+ CHECK(newer&&equal+1==yyjson_obj_size(left)&&yyjson_obj_size(left)==yyjson_obj_size(right));
+ yyjson_doc_free(a);yyjson_doc_free(b);
+}
 static void cache_cases(host_window_t *s,const wchar_t *mode,const char *aid,const char *apreview)
 {
  if(wcsstr(mode,L"page")){cache_page_case(s,aid,apreview);return;}
@@ -106,7 +123,9 @@ static void cache_cases(host_window_t *s,const wchar_t *mode,const char *aid,con
   * then obtain B. Replays below test only page rendering, never old authority. */
  CHECK(ui_ai_cancel(s->ai,aid)==UI_STATUS_OK);CHECK(model_wait(s,"\"outcome\":\"cancelled\""));cache_project(s,NULL);char *cancelled=_strdup(s->ai_state_sent),*cancelstate=cache_text(s,"ai-task-state");
  char long_input[1401];memset(long_input,'B',1400);memcpy(long_input,"CACHE-TASK-B:",13);long_input[1400]=0;text(s,"ai-input",long_input);click(s,"ai-model-propose");CHECK(model_wait(s,"\"phase\":3"));CHECK(bound(s));char bid[65];strcpy_s(bid,65,s->ai_run);CHECK(strcmp(aid,bid)!=0);char *bp=_strdup(s->ai_preview);CHECK(bp!=NULL);if(!bp){free(astate);free(draft);free(cancelled);free(cancelstate);for(unsigned i=0;i<4;++i)free(as[i]);return;}
- text(s,"ai-input","CACHE-DRAFT-未提交");cache_project(s,NULL);char *bstate=_strdup(s->ai_state_sent);for(unsigned i=0;i<4;++i)bs[i]=cache_text(s,ids[i]);
+ text(s,"ai-input","CACHE-DRAFT-未提交");
+ cache_redraft(draft,s->ai_draft);free(draft);draft=s->ai_draft?_strdup(s->ai_draft):NULL;
+ cache_project(s,NULL);char *bstate=_strdup(s->ai_state_sent);for(unsigned i=0;i<4;++i)bs[i]=cache_text(s,ids[i]);
  if(wcsstr(mode,L"parent")){
   /* Two actual terminal records have no preview object. This isolates the
    * parent summary key rather than relying on detail reparsing to refresh it. */
@@ -147,7 +166,7 @@ int SUMMARY_MAIN(int argc,wchar_t **argv)
  open_path(&s,argv[1]);pump(&s);uint64_t first=ui_workspace_active(s.workspace);open_path(&s,argv[1]);pump(&s);uint64_t second=ui_workspace_active(s.workspace);CHECK(first&&second&&first!=second);CHECK(ui_workspace_activate(s.workspace,first)==UI_STATUS_OK);pump(&s);
  if(summary_cache)cache_stage(&s,"before-catalog");click(&s,"ai-model-catalog");if(!s.ai_choices){CHECK(s.ai_choices!=NULL);if(summary_cache)cache_stage(&s,"catalog-failed");CHECK(close_host(&s));return 1;}click(&s,"ai-resource-select-0");int ix=cap_index(&s);CHECK(ix>=0);char node[64];snprintf(node,64,"ai-cap-select-%d",ix);click(&s,node);snprintf(node,64,"ai-field-select-%d-0",ix);click(&s,node);snprintf(node,64,"ai-field-select-%d-1",ix);click(&s,node);
  if(large){click(&s,"ai-history-select-1");click(&s,"ai-history-select-3");}else click(&s,"ai-history-select-0");text(&s,"ai-input","当前任务输入：仅所选只读范围。");click(&s,"ai-model-propose");CHECK(model_wait(&s,"\"phase\":3"));CHECK(bound(&s));char id[65];strcpy_s(id,65,s.ai_run);char *expected=_strdup(s.ai_preview);CHECK(expected!=NULL);{yyjson_doc *d=yyjson_read(expected,strlen(expected),0);const char *model=yyjson_get_str(yyjson_obj_get(yyjson_obj_get(yyjson_doc_get_root(d),"request"),"model"));model_trace("task-fixed",model,id);CHECK(model&&!strcmp(model,"offline-fixture"));yyjson_doc_free(d);}
- CHECK(shown(&s,"ai-task-title","当前任务与处理状态"));CHECK(shown(&s,"ai-scope-title","本次允许发送的内容"));CHECK(shown(&s,"ai-fixed-title","已接纳任务的固定目标"));CHECK(shown(&s,"ai-detail-title","完整请求详情"));CHECK(shown(&s,"ai-diagnostic-title","脱敏诊断"));
+ CHECK(shown(&s,"ai-task-title","当前任务与处理状态"));CHECK(shown(&s,"ai-scope-title","本次允许发送的内容"));CHECK(shown(&s,"ai-fixed-title","已接纳任务的固定目标"));CHECK(shown(&s,"ai-detail-title","完整请求详情"));CHECK(shown(&s,"ai-model-copy","复制脱敏诊断"));
  /* Fail boundedly on the old page; do not drive missing controls. */
  if(failures){free(expected);CHECK(close_host(&s));printf("summary %ls checks=%u failures=%u\n",argv[3],checks,failures);return 1;}
  if(summary_cache){cache_cases(&s,argv[3],id,expected);free(expected);CHECK(close_host(&s));SetEnvironmentVariableW(L"UI_AI_DB_PATH",NULL);printf("cache %ls checks=%u failures=%u; isolated only\n",argv[3],checks,failures);return failures?1:0;}
@@ -162,7 +181,7 @@ int SUMMARY_MAIN(int argc,wchar_t **argv)
  yyjson_doc_free(d);
  /* An active tab or an edited draft cannot change the admitted task. */
  text(&s,"ai-input","NEW-DRAFT-NOT-TASK");CHECK(ui_workspace_activate(s.workspace,second)==UI_STATUS_OK);pump(&s);CHECK(shown(&s,"ai-summary-input","当前任务输入：仅所选只读范围。"));CHECK(shown(&s,"ai-summary-fixed","实例：1"));CHECK(shown(&s,"ai-task-state",id));CHECK(shown(&s,"ai-input","NEW-DRAFT-NOT-TASK"));
- if(!wcscmp(argv[3],L"summary")){CHECK(MoveWindow(s.hwnd,-16000,-16000,1200,1100,FALSE));pump(&s);click(&s,"ai-task-title");summary_capture(&s,argv[2],"task-state");click(&s,"ai-view-scope");ui_element_presentation_t title={0};title.size=sizeof(title);CHECK(ui_web_view_get_presentation(s.view,"ai-scope-title",&title)==UI_STATUS_OK&&title.visible);CHECK(ui_web_view_get_presentation(s.view,"ai-summary-input",&title)==UI_STATUS_OK&&title.visible);CHECK(ui_web_view_get_presentation(s.view,"ai-summary-fixed",&title)==UI_STATUS_OK&&title.visible);CHECK(s.ai->model_config->requests==0);summary_capture(&s,argv[2],"scope-summary");CHECK(bound(&s));}
+ if(!wcscmp(argv[3],L"summary")){CHECK(MoveWindow(s.hwnd,-16000,-16000,1200,1100,FALSE));pump(&s);click(&s,"ai-task-facts-toggle");click(&s,"ai-task-title");summary_capture(&s,argv[2],"task-state");click(&s,"ai-task-facts-toggle");click(&s,"ai-view-scope");ui_element_presentation_t title={0};title.size=sizeof(title);CHECK(ui_web_view_get_presentation(s.view,"ai-scope-title",&title)==UI_STATUS_OK&&title.visible);CHECK(ui_web_view_get_presentation(s.view,"ai-summary-input",&title)==UI_STATUS_OK&&title.visible);CHECK(ui_web_view_get_presentation(s.view,"ai-summary-fixed",&title)==UI_STATUS_OK&&title.visible);CHECK(s.ai->model_config->requests==0);summary_capture(&s,argv[2],"scope-summary");CHECK(bound(&s));}
  if(!wcscmp(argv[3],L"gate")){
   uint64_t old=s.ai_model_bindings[1];++s.ai->methods;click(&s,"ai-detail-toggle");CHECK(!s.ai_preview_ready&&s.ai_model_bindings[1]==old);CHECK(shown(&s,"ai-scope-title","本次允许发送的内容"));ai_model_panel_bindings(&s);CHECK(ui_ai_model_fixture_light(s.ai,s.view,"ai-model-confirm")!=UI_STATUS_OK);--s.ai->methods;CHECK(s.ai->model_config->requests==0);click(&s,"ai-detail-toggle");CHECK(bound(&s)&&s.ai_preview_ready);
   char *page=load_page();CHECK(ui_web_view_load_html(s.view,page)==UI_STATUS_OK);free(page);schedule_refresh(&s);pump(&s);CHECK(!s.ai_preview_ready);CHECK(ui_ai_model_fixture_light(s.ai,s.view,"ai-model-confirm")!=UI_STATUS_OK);click(&s,"ai-view-scope");CHECK(bound(&s));

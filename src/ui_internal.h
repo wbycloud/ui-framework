@@ -15,6 +15,9 @@ typedef struct ui_input_chain {uint64_t pressed;uint32_t button,modifiers;} ui_i
 #ifdef UI_FRAMEWORK_INPUT_FIXTURE
 ui_status_t ui_inputs_fixture_light(ui_web_view_t *,const ui_input_event_t *,int);
 #endif
+#ifdef UI_FRAMEWORK_ENABLE_LIGHT_WEB
+void ui_light_table_batch(ui_web_view_t *,int begin);
+#endif
 ui_status_t ui_inputs_origin_host(ui_host_t *,int);
 int ui_inputs_forward(ui_web_view_t *,ui_host_t *,ui_cap_input_kind_t,const char *,const ui_input_event_t *,int (*)(void *),void *);
 int ui_inputs_origin_eligible(int,int,int);
@@ -148,6 +151,7 @@ struct ui_host {
     ui_host_t *image_source; /* Trusted shell chrome may display its active application's images. */
     const char *menu_open_path; /* Borrowed current root path; NULL when closed. */
     int menu_dark;
+    int density, density_changing;
     ui_theme_mode_t theme_mode;
     uint64_t theme_generation;
     uint32_t theme_system_available;

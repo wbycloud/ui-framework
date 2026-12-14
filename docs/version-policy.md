@@ -2,7 +2,7 @@
 
 当前开发版本为SDK 0.10.0开发版、API10、标准10。应用ABI和包格式保持1。维护范围依据实际源码、公共头、开发快照及文件身份，API10内的独立扩展使用对应成套材料。
 
-当前匹配冻结与其限定证据见[交付清单](xuanshu-general-assistant-delivery-manifest.md)及[冻结记录](xuanshu-general-layout-freeze.md)，APP接入见[开发指南](xuanshu-general-assistant-integration.md)。下方带日期的阶段增补保留各自版本、维护条件及验证范围。
+应用按[默认分支接入指南](app-quickstart.md)锁定实际提交，按[助手指南](xuanshu-general-assistant-integration.md)选择所需能力。历史快照的[交付清单](xuanshu-general-assistant-delivery-manifest.md)与[冻结记录](xuanshu-general-layout-freeze.md)只对应各自文件。下方带日期的阶段增补保留各自版本、维护条件及验证范围。
 
 ## 维护范围
 

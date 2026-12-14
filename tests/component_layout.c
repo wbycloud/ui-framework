@@ -148,6 +148,24 @@ static void field_controls(ui_host_t *host,int dpi)
         value.kind=UI_VALUE_BOOLEAN;value.flags=UI_VALUE_DISABLED;value.text="false";CHECK(ui_component_set_field(c,"backup",&value)==UI_STATUS_OK);
         CHECK(present(c,"label-backup",&p)==UI_STATUS_OK);field_click(view,&p,dpi);
         CHECK(ui_component_get_field(c,"backup",&value)==UI_STATUS_OK&&!strcmp(value.text,"false"));
+        ui_density_t density;
+        CHECK(ui_host_get_density(host,&density)==UI_STATUS_OK&&density==UI_DENSITY_COMPACT);
+        CHECK(ui_host_set_density(host,UI_DENSITY_FOLLOW_HOST)==UI_STATUS_INVALID_ARGUMENT);
+        CHECK(ui_host_set_density(host,UI_DENSITY_COMFORTABLE)==UI_STATUS_OK);
+        CHECK(present(c,"field-path",&button)==UI_STATUS_OK&&button.rect.height==28);
+        CHECK(ui_component_set_density(c,UI_DENSITY_FOLLOW_HOST)==UI_STATUS_OK);
+        CHECK(present(c,"field-path",&button)==UI_STATUS_OK&&button.rect.height==32);
+        CHECK(present(c,"choice-mode",&p)==UI_STATUS_OK&&p.rect.height==32&&p.rect.width==104);
+        CHECK(present(c,"arrow-mode",&arrow)==UI_STATUS_OK&&arrow.clip.width==arrow.rect.width);
+        field_click(view,&arrow,dpi);field_key(view,VK_HOME);field_key(view,VK_RETURN);
+        CHECK(ui_component_get_field(c,"mode",&value)==UI_STATUS_OK&&!strcmp(value.text,options[0]));
+        CHECK(ui_host_set_density(host,UI_DENSITY_COMPACT)==UI_STATUS_OK);
+        CHECK(present(c,"choice-mode",&p)==UI_STATUS_OK&&p.rect.height==28);
+        CHECK(ui_component_set_density(c,(ui_density_t)99)==UI_STATUS_INVALID_ARGUMENT);
+        CHECK(ui_component_set_density(c,UI_DENSITY_COMFORTABLE)==UI_STATUS_OK);
+        CHECK(ui_host_set_density(host,UI_DENSITY_COMFORTABLE)==UI_STATUS_OK);
+        CHECK(ui_host_set_density(host,UI_DENSITY_COMPACT)==UI_STATUS_OK);
+        CHECK(present(c,"choice-mode",&p)==UI_STATUS_OK&&p.rect.height==32);
     }
     printf("Field controls: dpi=%d arrow=%d value-width=%d path-width=%d failures=%d\n",dpi,arrow.rect.x,caption.rect.width,button.rect.width,failures);
     CHECK(ui_component_close_dialog(c)==UI_STATUS_OK);CHECK(ui_component_unregister(c)==UI_STATUS_OK);
@@ -176,7 +194,7 @@ int main(int argc,char **argv)
         field.visible_rows=0;field.height=42;CHECK(ui_component_set_field_layout(c,&field)==UI_STATUS_OK);CHECK(present(c,"field-text",&p)==UI_STATUS_OK&&p.rect.height==42);event.size=sizeof(event);event.kind=UI_INPUT_TEXT;event.text_utf8="MUST NOT CHANGE READONLY";(void)ui_component_dispatch_input(c,&event);read.size=sizeof(read);CHECK(ui_component_get_field(c,"text",&read)==UI_STATUS_OK&&!strcmp(read.text,text));
         value.text="UPDATED FIRST\nUPDATED LAST: FULL CONTENT";CHECK(ui_component_set_field(c,"text",&value)==UI_STATUS_OK);CHECK(ui_component_get_field(c,"text",&read)==UI_STATUS_OK&&!strcmp(read.text,value.text));CHECK(ui_component_close_dialog(c)==UI_STATUS_OK);CHECK(IsWindowEnabled(root));CHECK(ui_component_show_dialog(c)==UI_STATUS_OK);CHECK(ui_component_get_field(c,"text",&read)==UI_STATUS_OK&&!strcmp(read.text,value.text));CHECK(ui_component_close_dialog(c)==UI_STATUS_OK);CHECK(ui_component_unregister(c)==UI_STATUS_OK);
     }
-    if(!runtime){field_controls(host,96);field_controls(host,144);}
+    if(!runtime){field_controls(host,96);field_controls(host,120);field_controls(host,144);field_controls(host,192);}
     if(!runtime){ui_host_config_t off={0};ui_host_t *owner;ui_component_desc_t desc={0};ui_component_t *c;ui_dialog_layout_t layout={0};ui_element_presentation_t area={0};int initial_width;
         off.size=sizeof(off);off.api_version=UI_FRAMEWORK_API_VERSION;owner=ui_host_create(&off);CHECK(owner);desc.size=sizeof(desc);desc.id="off.dialog";desc.title="Offscreen layout";desc.kind=UI_COMPONENT_DIALOG;CHECK(ui_component_register(owner,&desc,&c)==UI_STATUS_OK);CHECK(ui_component_mount_offscreen(c,240,180,96)==UI_STATUS_OK);
         layout.size=sizeof(layout);layout.preferred_width=300;layout.preferred_height=150;layout.min_width=240;layout.min_height=120;layout.max_width=400;layout.max_height=200;CHECK(ui_component_set_dialog_layout(c,&layout)==UI_STATUS_OK);CHECK(ui_component_show_dialog(c)==UI_STATUS_OK);area.size=sizeof(area);CHECK(ui_component_get_presentation(c,"controls",&area)==UI_STATUS_OK&&area.visible);initial_width=area.rect.width;

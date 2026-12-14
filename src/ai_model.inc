@@ -165,7 +165,7 @@ static int am_read_tools_available(const am_run_t *m,unsigned frame)
 static int am_offers_proposals(const am_run_t *m,unsigned frame)
 {
  const as_run_t *a=m->assistant;
- return a&&a->composer_send&&a->operation&&!a->operation->preview&&!a->reference_count&&!frame;
+ return a&&a->composer_send&&a->operation&&!a->operation->preview&&!a->operation->selected_text&&!a->reference_count&&!frame;
 }
 /* Each index refers to this request's fixed declaration. A proposal only enters review. */
 static yyjson_mut_val *am_proposal_tools(yyjson_mut_doc *d,const char *scope)
@@ -197,7 +197,8 @@ static char *am_body_for(am_run_t *m,unsigned frame)
  yyjson_mut_val *offered=am_offers_proposals(m,frame)?am_proposal_tools(d,m->assistant->scope):yyjson_val_mut_copy(d,yyjson_doc_get_root(tools.doc));
  if(!offered||!yyjson_mut_obj_add_strcpy(d,o,"model",m->model)||!yyjson_mut_obj_add_bool(d,o,"stream",true)||!yyjson_mut_obj_add_int(d,o,"max_output_tokens",4096)||!yyjson_mut_obj_add_strcpy(d,o,"instructions",m->assistant?as_instructions(m,frame):am_system_instructions)||!yyjson_mut_obj_add_val(d,o,"input",yyjson_val_mut_copy(d,yyjson_doc_get_root(input.doc)))||!yyjson_mut_obj_add_val(d,o,"tools",offered))goto done;
  {yyjson_mut_val *reason=yyjson_mut_obj(d);if(!reason||!yyjson_mut_obj_add_strcpy(d,reason,"effort","none")||!yyjson_mut_obj_add_val(d,o,"reasoning",reason))goto done;}
- if(m->assistant&&m->assistant->operation&&!am_offers_proposals(m,frame)&&(!frame||frame==AO_VISUAL_FRAME||frame==AO_FORMAT_RETRY_FRAME)){
+ if(m->assistant&&m->assistant->operation&&!am_offers_proposals(m,frame)&&
+    (!frame||frame==AO_VISUAL_FRAME||frame==AO_FORMAT_RETRY_FRAME||frame==AO_SELECTION_FRAME)){
   yyjson_mut_val *text=yyjson_mut_obj_add_obj(d,o,"text");
   yyjson_mut_val *format=text?yyjson_mut_obj_add_obj(d,text,"format"):NULL;
   if(!format||!yyjson_mut_obj_add_strcpy(d,format,"type","json_object"))goto done;

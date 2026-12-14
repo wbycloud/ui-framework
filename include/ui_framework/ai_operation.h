@@ -9,7 +9,10 @@ extern "C" {
 /* Optional application-owned task declaration. Register after the resource,
  * observation and reversible P4 actions. Input is copied on the UI thread.
  * Registration grants no authority. The host registry owns it until teardown.
- * See docs/xuanshu-operation-tasks-contract.md for the version 1 JSON format. */
+ * See docs/xuanshu-operation-tasks-contract.md for the version 1 JSON format.
+ * The optional selection_field profile in docs/assistant-selected-text.md
+ * covers a single selected text value. Changing the selection must change
+ * the resource revision. The registration alone does not disclose text. */
 UI_API ui_status_t ui_ai_operation_register(ui_host_t *,const char *declaration_json);
 /* A synchronous, read-only application check of the supplied fixed target.
  * Return OK for ready, or PERMISSION_DENIED with optional plain UTF-8 guidance.

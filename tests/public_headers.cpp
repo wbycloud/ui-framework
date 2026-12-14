@@ -48,12 +48,19 @@ int main()
     config.api_version = UI_FRAMEWORK_API_VERSION;
     ui_host_t *host = ui_host_create(&config);
     if (!host) return 1;
+    ui_density_t density=UI_DENSITY_FOLLOW_HOST;
+    if(ui_host_get_density(host,&density)||density!=UI_DENSITY_COMPACT||
+       ui_host_set_density(host,UI_DENSITY_FOLLOW_HOST)!=UI_STATUS_INVALID_ARGUMENT||
+       ui_host_set_density(host,UI_DENSITY_COMFORTABLE)||ui_host_get_density(host,&density)||
+       density!=UI_DENSITY_COMFORTABLE||ui_host_set_density(host,UI_DENSITY_COMPACT)||
+       ui_component_set_density(NULL,UI_DENSITY_FOLLOW_HOST)!=UI_STATUS_INVALID_ARGUMENT)return 22;
     uint64_t ci_id=0;
     if(ui_capability_component_input_bind(host,nullptr,&ci_id)!=UI_STATUS_INVALID_ARGUMENT||ui_capability_component_editor_state(host,1,nullptr,nullptr)!=UI_STATUS_INVALID_ARGUMENT)return 19;
     char *canonical = nullptr;size_t length = 0;
     if(ui_cap_json_canonicalize("{}",2,&canonical,&length)!=UI_STATUS_OK||length!=2){ui_host_destroy(host);return 2;}
     ui_capability_release(canonical);
 #ifdef UI_PUBLIC_WORKSPACE
+    if(ui_workspace_set_default_density(NULL,UI_DENSITY_COMPACT)!=UI_STATUS_INVALID_ARGUMENT)return 23;
     if(ui_app_set_poll_callback(nullptr,nullptr,nullptr)!=UI_STATUS_INVALID_ARGUMENT)return 21;
     if(ui_capability_workspace_input_bind(NULL,NULL)!=UI_STATUS_INVALID_ARGUMENT||ui_capability_workspace_input_unbind(NULL)!=UI_STATUS_INVALID_ARGUMENT)return 20;
 #endif

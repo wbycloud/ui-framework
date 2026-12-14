@@ -44,6 +44,8 @@ static const char *as_instructions(am_run_t *m,unsigned frame)
 {
     if(m->assistant->composer_send){
         if(frame==AO_VISUAL_FRAME)return ao_visual_instructions;
+        if(frame==AO_SELECTION_FRAME)return ao_revision_instructions;
+        if(!frame&&m->assistant->operation&&m->assistant->operation->selected_text)return ao_selection_instructions;
         if(m->assistant->operation&&(!frame||frame==AO_FORMAT_RETRY_FRAME))return ao_composer_instructions;
         if(m->assistant->operation&&frame==AO_FRAME)return ao_composer_next_instructions;
         if(!m->assistant->operation)return

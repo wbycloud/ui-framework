@@ -31,7 +31,20 @@ static double lw_segment_distance(double x,double y,double ax,double ay,double b
     return sqrt(dx*dx+dy*dy);
 }
 
-enum lw_form_symbol { LW_TICK,LW_DASH,LW_FOLDER,LW_CHEVRON_DOWN };
+enum lw_form_symbol { LW_TICK,LW_DASH,LW_FOLDER,LW_CHEVRON_DOWN,LW_ATTACH,LW_UP,LW_STOP,LW_COPY };
+
+static double lw_attach_distance(double u,double v)
+{
+    /* Three circular bends joined by parallel strokes, rotated 45 degrees. */
+    double x=(u-v)*.70710678,y=(u+v-16)*.70710678;
+    double outer=fabs(hypot(fmin(0,x+2),y)-4.2);
+    double inner=fabs(hypot(fmin(0,x+2),y)-1.4);
+    if(x< -2)return fmin(outer,inner);
+    double right=fabs(hypot(fmax(0,x-3),y+1.4)-2.8);
+    if(x>3)outer=hypot(x-3,y-4.2);
+    if(x>2)inner=hypot(x-2,y+1.4);
+    return fmin(inner,fmin(outer,right));
+}
 
 static double lw_folder_distance(double u,double v)
 {
@@ -48,7 +61,7 @@ static void lw_form_mark(HDC dc,uint32_t *pixels,int stride,RECT rect,RECT clip,
 {
     RECT bounds,area;
     double scale=min(rect.right-rect.left,rect.bottom-rect.top)/16.0;
-    double radius=mark==LW_FOLDER?.72:mark==LW_CHEVRON_DOWN?1.2:1.0;
+    double radius=mark==LW_FOLDER?.72:mark==LW_CHEVRON_DOWN?1.2:mark==LW_UP?.9:mark>=LW_ATTACH?.7:1.0;
     if(scale<=0 || GetClipBox(dc,&bounds)==ERROR || !IntersectRect(&area,&rect,&clip) ||
        !IntersectRect(&area,&area,&bounds))return;
     POINT origin={0,0};GetViewportOrgEx(dc,&origin);GdiFlush();
@@ -59,6 +72,16 @@ static void lw_form_mark(HDC dc,uint32_t *pixels,int stride,RECT rect,RECT clip,
         if(mark==LW_CHEVRON_DOWN)
             distance=fmin(lw_segment_distance(u,v,3.2,5.2,8,10.8),lw_segment_distance(u,v,8,10.8,12.8,5.2));
         else if(mark==LW_FOLDER)distance=lw_folder_distance(u,v);
+        else if(mark==LW_ATTACH)distance=lw_attach_distance(u,v);
+        else if(mark==LW_UP)distance=fmin(lw_segment_distance(u,v,8,2.5,8,13.5),
+            lw_segment_distance(fabs(u-8),v,0,2.5,5,7.5));
+        else if(mark==LW_STOP)distance=hypot(fmax(0,fabs(u-8)-3.4),fmax(0,fabs(v-8)-3.4))-1;
+        else if(mark==LW_COPY){
+            double front=fabs(hypot(fmax(0,fabs(u-9.6)-2.5),fmax(0,fabs(v-9.6)-2.5))-1.6);
+            double back=fmin(lw_segment_distance(u,v,2.2,10,2.2,3.6),lw_segment_distance(u,v,3.6,2.2,10,2.2));
+            if(u<3.6&&v<3.6)back=fmin(back,fabs(hypot(u-3.6,v-3.6)-1.4));
+            distance=fmin(front,back);
+        }
         else if(mark==LW_DASH)distance=lw_segment_distance(u,v,4,8,12,8);
         else distance=fmin(lw_segment_distance(u,v,3.5,8,6.5,11),lw_segment_distance(u,v,6.5,11,12.5,4.5));
         double coverage=(radius-distance)*scale+.5;

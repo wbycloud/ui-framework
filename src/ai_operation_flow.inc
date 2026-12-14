@@ -461,6 +461,11 @@ static void ao_continue(ui_ai_service_t *s,ai_run_t *r,yyjson_val *spec,yyjson_v
         yyjson_val *g=yyjson_obj_get(plan,"goal");
         char *value=yyjson_val_write(yyjson_obj_get(yyjson_obj_get(facts,ag_str(g,"observation")),ag_str(g,"field")),0,NULL);
         snprintf(a->final_result,sizeof(a->final_result),"已核对目标。实际读回 %s。%s",value?value:"",op->verified?"":"已有目标值，本次无需修改。");
+        if(op->selected_text){
+            const char *text=ag_str(yyjson_obj_get(facts,ag_str(g,"observation")),ag_str(g,"field"));
+            snprintf(a->final_result,sizeof(a->final_result),"%s\n\n%s",op->verified?
+                "已替换选段，并在原文档中核对。":"选段已是目标内容，没有修改。",text);
+        }
         free(value);op->phase=AO_DONE;return;
     }
     if(goal&&!(goal==1&&adopting)){as_stop(s,r,"operation_goal_unverified");return;}
@@ -579,6 +584,53 @@ static int ao_retry_format(ui_ai_service_t *s,ai_run_t *r,size_t response_bytes)
     free(frame);return queued;
 }
 
+/* The initial trusted send can offer one named selection. A model request
+ * cannot name another resource, change the projection or send a second read. */
+static void ao_selection_request(ui_ai_service_t *s,ai_run_t *r,yyjson_val *spec,yyjson_val *facts)
+{
+    as_run_t *a=r->model->assistant;as_operation_t *op=a->operation;
+    const char *field=ag_str(spec,"selection_field");
+    yyjson_val *observed=yyjson_obj_get(facts,"target"),*value=yyjson_obj_get(observed,field);
+    if(!op->selected_text||!a->composer_send||a->frame||!op->inspecting||op->attempted||
+       yyjson_obj_size(observed)!=1||!yyjson_is_str(value)||yyjson_get_len(value)!=strlen(yyjson_get_str(value))||
+       !as_current(s,r)){as_stop(s,r,"operation_target_changed");return;}
+    if(a->used>=a->policy.requests){as_stop(s,r,"operation_limit");return;}
+    yyjson_mut_doc *d=yyjson_mut_doc_new(NULL);yyjson_mut_val *o=d?yyjson_mut_obj(d):NULL;
+    int ok=o&&yyjson_mut_obj_add_str(d,o,"user_goal",r->input)&&
+        yyjson_mut_obj_add_str(d,o,"revision",op->revision)&&
+        yyjson_mut_obj_add_str(d,o,"field",field)&&
+        yyjson_mut_obj_add_str(d,o,"selection",yyjson_get_str(value))&&
+        yyjson_mut_obj_add_val(d,o,"action",yyjson_val_mut_copy(d,yyjson_arr_get(yyjson_obj_get(spec,"actions"),0)));
+    if(ok){
+        op->phase=AO_GOAL;
+        ok=as_queue_frame(s,r,AO_SELECTION_FRAME,0,d,o);
+    }
+    yyjson_mut_doc_free(d);
+    if(!ok)as_stop(s,r,"operation_context_limit");
+}
+
+static void ao_selection_review(ui_ai_service_t *s,ai_run_t *r,yyjson_val *spec,yyjson_val *reply)
+{
+    as_run_t *a=r->model->assistant;as_operation_t *op=a->operation;
+    const char *field=ag_str(spec,"selection_field");
+    yyjson_val *args=yyjson_obj_get(reply,"args"),*text=yyjson_obj_get(args,field);
+    if(!op->selected_text||!op->inspecting||!ao_settled(r->graph)||op->attempted||
+       !as_current(s,r)){as_stop(s,r,"operation_target_changed");return;}
+    if(ao_single_question(op,reply)){as_stop(s,r,"operation_needs_input");return;}
+    int shape=yyjson_obj_size(reply)==3&&yyjson_obj_size(args)==1&&yyjson_is_str(text)&&
+        yyjson_get_len(text)&&strlen(yyjson_get_str(text))==yyjson_get_len(text)&&
+        yyjson_equals(args,yyjson_obj_get(reply,"expect"));
+    char *raw=shape?ao_compact_plan(reply,spec,"target"):NULL;
+    yyjson_doc *proposal=raw&&strlen(raw)<=AO_PLAN_BYTES?yyjson_read(raw,strlen(raw),0):NULL;
+    yyjson_val *plan=yyjson_doc_get_root(proposal);
+    if(!proposal||!ao_validate_plan(plan,spec))as_stop(s,r,"operation_proposal_rejected");
+    else if(ao_require_parameters(s,r,spec,plan,NULL)){
+        strcpy_s(op->plan,sizeof(op->plan),raw);
+        ao_review(s,r);
+    }
+    yyjson_doc_free(proposal);free(raw);
+}
+
 static void ao_ui_step(ui_ai_service_t *s,ai_run_t *r,yyjson_val *spec,yyjson_val *plan)
 {
     as_run_t *a=r->model->assistant;as_operation_t *op=a->operation;ai_graph_t *g=r->graph;
@@ -601,6 +653,25 @@ static void ao_ui_step(ui_ai_service_t *s,ai_run_t *r,yyjson_val *spec,yyjson_va
             return;
         }
         yyjson_doc *response=yyjson_read(canonical,length,0);yyjson_val *reply=yyjson_doc_get_root(response);
+        if(op->phase==AO_GOAL&&a->frame==AO_SELECTION_FRAME){
+            ao_selection_review(s,r,spec,reply);
+            yyjson_doc_free(response);free(canonical);return;
+        }
+        yyjson_val *inspect=yyjson_obj_get(reply,"inspect");
+        if(op->selected_text&&op->phase==AO_GOAL&&!a->frame&&inspect){
+            if(yyjson_obj_size(reply)!=1||!yyjson_is_obj(inspect)||yyjson_obj_size(inspect)||g||!as_current(s,r)){
+                as_stop(s,r,"operation_proposal_rejected");
+            }else{
+                static const char read[]="{\"observations\":[{\"id\":\"target\",\"parameters\":{}}]}";
+                yyjson_doc *q=yyjson_read(read,sizeof(read)-1,0);
+                strcpy_s(op->plan,sizeof(op->plan),read);
+                status=q?ao_packet(s,r,spec,yyjson_doc_get_root(q),NULL,NULL,AO_QUERY,op->revision):UI_STATUS_OUT_OF_MEMORY;
+                if(!status)op->inspecting=1;
+                else if(status!=UI_STATUS_PENDING)as_stop(s,r,"operation_proposal_rejected");
+                yyjson_doc_free(q);
+            }
+            yyjson_doc_free(response);free(canonical);return;
+        }
         if(a->composer_send&&op->phase==AO_GOAL&&(yyjson_obj_get(reply,"read")||yyjson_obj_get(reply,"action"))){
             char *expanded=ao_compact_plan(reply,spec,"target");
             yyjson_doc_free(response);free(canonical);canonical=expanded;
@@ -619,7 +690,7 @@ static void ao_ui_step(ui_ai_service_t *s,ai_run_t *r,yyjson_val *spec,yyjson_va
         else if(ao_single_question(op,reply))as_stop(s,r,"operation_needs_input");
         else if(op->phase==AO_GOAL){
             int query=a->composer_send&&yyjson_obj_size(reply)==1&&ao_observations_shape(yyjson_obj_get(reply,"observations"));
-            if(length>AO_PLAN_BYTES||(!query&&!ao_validate_plan(reply,spec))||!as_current(s,r))status=UI_STATUS_VALIDATION_FAILED;
+            if(length>AO_PLAN_BYTES||(!query&&(op->selected_text||!ao_validate_plan(reply,spec)))||!as_current(s,r))status=UI_STATUS_VALIDATION_FAILED;
             else if(ao_require_parameters(s,r,spec,reply,NULL)){
                 strcpy_s(op->plan,sizeof(op->plan),canonical);
                 status=ao_packet(s,r,spec,reply,NULL,NULL,query?AO_QUERY:AO_OBSERVE,op->revision);
@@ -645,7 +716,7 @@ static void ao_ui_step(ui_ai_service_t *s,ai_run_t *r,yyjson_val *spec,yyjson_va
         if(status&&status!=UI_STATUS_PENDING)as_stop(s,r,"operation_proposal_rejected");
         return;
     }
-    if(!ao_settled(g)||op->phase==AO_NEXT||op->phase==AO_DONE)return;
+    if(!ao_settled(g)||op->phase==AO_GOAL||op->phase==AO_NEXT||op->phase==AO_DONE)return;
     if(g->failed){
         if(ao_unapplied_step(op,g)&&!ao_preflight(s,r))return;
         as_stop(s,r,"operation_step_unconfirmed");return;
@@ -691,7 +762,8 @@ static void ao_ui_step(ui_ai_service_t *s,ai_run_t *r,yyjson_val *spec,yyjson_va
     }
     if(ok){
         strcpy_s(op->facts,sizeof(op->facts),observations);
-        if(op->phase==AO_QUERY){
+        if(op->phase==AO_QUERY&&op->inspecting)ao_selection_request(s,r,spec,facts);
+        else if(op->phase==AO_QUERY){
             snprintf(a->final_result,sizeof(a->final_result),"已读取当前对象。\n%s",op->facts);
             op->phase=AO_DONE;
         }else if(op->phase==AO_OBSERVE){
@@ -753,6 +825,7 @@ static void ao_snapshot(ui_ai_service_t *s,ai_run_t *r,yyjson_mut_doc *d,yyjson_
     yyjson_mut_obj_add_strcpy(d,o,"action",op->capability);yyjson_mut_obj_add_strcpy(d,o,"question",op->question);
     if(op->parameter_path[0])yyjson_mut_obj_add_strcpy(d,o,"parameter_path",op->parameter_path);
     if(a->composer_send&&op->preview)yyjson_mut_obj_add_bool(d,o,"visual_preview",true);
+    if(op->selected_text)yyjson_mut_obj_add_bool(d,o,"selected_text",true);
     if(op->adopted_source[0])yyjson_mut_obj_add_strcpy(d,o,"adopted_source_run",op->adopted_source);
     if(op->format_error_byte)yyjson_mut_obj_add_uint(d,o,"format_error_byte",op->format_error_byte);
     if(op->png){

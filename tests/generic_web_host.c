@@ -92,6 +92,10 @@ int wmain(int argc,wchar_t **argv)
         old.item_id=42;old.content_version=1;old.dpi=thumbnail_query.dpi;old.rgba.size=sizeof(old.rgba);old.rgba.width=old.rgba.height=1;old.rgba.stride=old.rgba.bytes=4;old.rgba.pixels=pixel;
         CHECK(ui_component_thumbnail(table,&old)==UI_STATUS_OK);CHECK(ui_component_get_state(table,&state)==UI_STATUS_OK);nodes=state.rendered_nodes;mounts=state.row_nodes_created;
         pixel[1]=80;CHECK(ui_component_thumbnail(table,&old)==UI_STATUS_OK);CHECK(ui_component_get_state(table,&state)==UI_STATUS_OK&&state.rendered_nodes==nodes&&state.row_nodes_created==mounts);
+        CHECK(ui_component_set_density(table,UI_DENSITY_COMFORTABLE)==UI_STATUS_OK);
+        CHECK(thumbnail_query.request_id!=old.request_id&&ui_component_thumbnail(table,&old)==UI_STATUS_CANCELLED);
+        old.request_id=thumbnail_query.request_id;
+        CHECK(ui_component_thumbnail(table,&old)==UI_STATUS_OK);
         image_row.content_version=2;CHECK(ui_component_update_rows(table,&image_row,1)==UI_STATUS_OK);CHECK(ui_component_thumbnail(table,&old)==UI_STATUS_CANCELLED);
         fresh=old;fresh.content_version=2;fresh.request_id=thumbnail_query.request_id;CHECK(ui_component_thumbnail(table,&fresh)==UI_STATUS_OK);
         {uint64_t id=42;CHECK(ui_component_remove_rows(table,&id,1)==UI_STATUS_OK);}CHECK(ui_component_thumbnail(table,&fresh)==UI_STATUS_CANCELLED);

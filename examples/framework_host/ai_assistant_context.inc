@@ -132,6 +132,7 @@ static void ai_operation_resolve(host_window_t *s,const char *input,assistant_su
             choice->registered_read=yyjson_arr_size(yyjson_obj_get(row,"actions"))==0;
             if(choice->registered_read)strcpy_s(choice->target.scope_json,sizeof(choice->target.scope_json),"{\"access\":\"read\"}");
             choice->supports_adopted=yyjson_is_str(yyjson_obj_get(row,"adopted_revision_action"));
+            choice->selected_text=yyjson_is_str(yyjson_obj_get(row,"selection_field"));
             _snprintf_s(choice->title,sizeof(choice->title),_TRUNCATE,"%s · %s",label,business);
         }
         yyjson_doc_free(d);
@@ -140,23 +141,42 @@ static void ai_operation_resolve(host_window_t *s,const char *input,assistant_su
     else if(!receipt->count)receipt->message="所指应用没有登记可代操作的业务范围。可以切换应用或改为提问。";
 }
 
-/* Only consecutive persisted messages from the displayed chat can be quoted. */
-static int ai_chat_pair(host_window_t *s,char ids[64])
+/* Only extend the last plain turn with pairs it actually quoted. Never cross
+ * an omitted turn, an attachment, a business task or the visible history page. */
+static int ai_chat_quote(host_window_t *s,char ids[128],char caption[640])
 {
-    if(!s->ai_chat_last[0]||!s->ai_chat_messages||s->ai_attachment_count)return 0;
+    if(caption[0]||!s->ai_chat_last[0]||!s->ai_chat_messages||s->ai_attachment_count)return 0;
     yyjson_doc *d=yyjson_read(s->ai_chat_messages,strlen(s->ai_chat_messages),0);
     yyjson_val *rows=yyjson_obj_get(yyjson_doc_get_root(d),"items");
-    size_t count=yyjson_arr_size(rows);
-    yyjson_val *question=count>=2?yyjson_arr_get(rows,count-2):NULL,*reply=yyjson_arr_get_last(rows);
-    int eligible=yyjson_get_bool(yyjson_obj_get(reply,"plain_turn"))&&
-        yyjson_equals_str(yyjson_obj_get(reply,"run_id"),s->ai_chat_last)&&
-        yyjson_equals_str(yyjson_obj_get(question,"run_id"),s->ai_chat_last)&&
-        yyjson_equals_str(yyjson_obj_get(question,"role"),"user")&&yyjson_equals_str(yyjson_obj_get(reply,"role"),"assistant")&&
-        yyjson_get_len(yyjson_obj_get(question,"content"))+yyjson_get_len(yyjson_obj_get(reply,"content"))<=UI_AI_MAX_INPUT;
-    if(eligible&&strcmp(s->ai_chat_excluded,s->ai_chat_last))
-        snprintf(ids,64,"[%llu,%llu]",(unsigned long long)yyjson_get_uint(yyjson_obj_get(question,"sequence")),
-            (unsigned long long)yyjson_get_uint(yyjson_obj_get(reply,"sequence")));
-    yyjson_doc_free(d);return eligible;
+    yyjson_val *last=yyjson_arr_get_last(rows),*quoted=yyjson_obj_get(last,"quoted");
+    yyjson_doc *q=yyjson_is_str(quoted)?yyjson_read(yyjson_get_str(quoted),yyjson_get_len(quoted),0):NULL;
+    yyjson_val *previous=yyjson_doc_get_root(q);
+    size_t end=yyjson_arr_size(rows),n=yyjson_arr_size(previous),left=UI_AI_MAX_INPUT,turns=0;
+    while(end>=2&&turns<3){
+        yyjson_val *question=yyjson_arr_get(rows,end-2),*reply=yyjson_arr_get(rows,end-1);
+        const char *run=yyjson_get_str(yyjson_obj_get(reply,"run_id"));
+        size_t bytes=yyjson_get_len(yyjson_obj_get(question,"content"))+yyjson_get_len(yyjson_obj_get(reply,"content"));
+        if(!run||(!turns&&strcmp(run,s->ai_chat_last))||bytes>left||
+           !yyjson_get_bool(yyjson_obj_get(reply,"plain_turn"))||!yyjson_equals_str(yyjson_obj_get(question,"run_id"),run)||
+           !yyjson_equals_str(yyjson_obj_get(question,"role"),"user")||!yyjson_equals_str(yyjson_obj_get(reply,"role"),"assistant"))break;
+        if(turns){
+            if(n<2||yyjson_get_uint(yyjson_arr_get(previous,n-2))!=yyjson_get_uint(yyjson_obj_get(question,"sequence"))||
+               yyjson_get_uint(yyjson_arr_get(previous,n-1))!=yyjson_get_uint(yyjson_obj_get(reply,"sequence")))break;
+            n-=2;
+        }
+        end-=2;left-=bytes;++turns;
+    }
+    if(turns&&strcmp(s->ai_chat_excluded,s->ai_chat_last)){
+        /* Six signed SQLite sequence numbers, five commas and two brackets. */
+        size_t used=0;
+        for(size_t i=0;i<turns*2;++i)
+            used+=(size_t)snprintf(ids+used,128-used,"%c%llu",i?',':'[',
+                (unsigned long long)yyjson_get_uint(yyjson_obj_get(yyjson_arr_get(rows,end+i),"sequence")));
+        ids[used++]=']';ids[used]=0;
+        if(turns==1)strcpy_s(caption,640,"引用上一轮文字问答");
+        else snprintf(caption,640,"引用最近 %u 轮文字问答",(unsigned)turns);
+    }
+    yyjson_doc_free(q);yyjson_doc_free(d);return (int)turns;
 }
 
 static int ai_context_proof(const assistant_context_choice_t *choice,char proof[65])
@@ -167,6 +187,7 @@ static int ai_context_proof(const assistant_context_choice_t *choice,char proof[
     const char *parts[]={target->resource.host_epoch,target->resource.open_epoch,target->resource.resource_id,
         target->expected_revision,target->scope_json,choice->operation};
     for(size_t i=0;i<_countof(parts);++i){if(i)json_append(&j,",");json_string(&j,parts[i]);}
+    if(choice->selected_text)json_append(&j,",\"selected-text\"");
     json_append(&j,"]");int ok=!j.failed&&ai_projection_hash(j.text,j.length,proof);free(j.text);return ok;
 }
 
@@ -197,6 +218,10 @@ static int ai_composer_choices(host_window_t *s,assistant_context_choice_t *choi
         if(!get_instance(s,choice->target.resource.instance_id,&app)||app.closing)return 0;
         if(choice->registered_read){
             _snprintf_s(caption,640,_TRUNCATE,"「%s」 · 仅读取登记字段",choice->title);return 1;
+        }
+        if(choice->selected_text){
+            _snprintf_s(caption,640,_TRUNCATE,"「%s」 · 可发送选中文字，写入前核对",choice->title);
+            return 1;
         }
         int preview=0;
         (void)ui_ai_operation_preview_supported(app.host,choice->operation,&preview);
@@ -288,6 +313,7 @@ static ui_status_t ai_context_scope(host_window_t *s,const assistant_context_cho
     if(choice->operation[0]){
         yyjson_mut_val *operation=yyjson_mut_obj(d);
         if(!operation||!yyjson_mut_obj_add_strcpy(d,operation,"operation",choice->operation)||
+           (choice->selected_text&&s->ai_submission.native&&!yyjson_mut_obj_add_bool(d,operation,"selected_text",1))||
            (choice->include_adopted&&!yyjson_mut_obj_add_strcpy(d,operation,"adopted_run",choice->adopted_source))||
            !yyjson_mut_arr_add_val(allowed,operation))return UI_STATUS_OUT_OF_MEMORY;
         *projection=_strdup("{\"capabilities\":[],\"fields\":[]}");

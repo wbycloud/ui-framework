@@ -158,10 +158,12 @@ static void ai_assistant_json(host_window_t *s,json_buffer_t *json)
         json_append(json,",\"objectProof\":");json_string(json,proof);
         json_format(json,",\"ambiguous\":%s,\"objectChoices\":[",context.ambiguous?"true":"false");
         if(options.text&&!options.failed)json_append(json,options.text);free(options.text);json_append(json,"]");
-        char history[64]="[]";int pair=!caption[0]&&ai_chat_pair(s,history);
-        if(strcmp(history,"[]"))strcpy_s(caption,sizeof(caption),"引用上一轮文字问答");
+        char history[128]="[]";int turns=ai_chat_quote(s,history,caption);
         json_append(json,",\"chatHistoryProof\":");json_string(json,history);
-        json_append(json,",\"previousTurn\":");json_string(json,pair?s->ai_chat_last:"");
+        json_append(json,",\"previousTurn\":");json_string(json,turns?s->ai_chat_last:"");
+        json_format(json,",\"quoteTurns\":%d",turns);
+        json_append(json,",\"copiedReply\":");json_id(json,s->ai_copied_reply);
+        json_append(json,",\"copyFailed\":");json_id(json,s->ai_copy_failed);
         json_append(json,",\"chatMessages\":");json_append(json,s->ai_chat_messages?s->ai_chat_messages:"{\"items\":[]}");
         json_append(json,",\"composerScope\":");json_string(json,caption);
         json_append(json,",\"composerWorkCandidate\":");json_string(json,context.adopted_source);
@@ -175,6 +177,13 @@ static void ai_assistant_json(host_window_t *s,json_buffer_t *json)
         !strcmp(s->ai_repair_failed,s->ai_run)?"true":"false");
     json_append(json,",\"applicationCatalog\":");json_append(json,s->ai_general_catalog?s->ai_general_catalog:"null");
     assistant_submission_t *receipt=&s->ai_submission;
+    if(!s->ai_price_ready){
+        const char *version=ai_release_string(yyjson_obj_get(yyjson_doc_get_root(s->ai_release),"price"),"version",65);
+        const char *message=s->ai_price_version[0]||(version&&!ai_assistant_price_current(version))?
+            "计价已过期，请更新发行目录的计价文件。":s->ai_release?
+            "计价文件与当前版本不匹配，请使用配套文件。":"计价文件缺失或无法读取，请检查发行目录。";
+        json_append(json,",\"priceHint\":");json_string(json,message);
+    }
     json_format(json,",\"priceReady\":%s,\"submission\":{\"phase\":%d,\"checking\":%s,\"id\":",s->ai_price_ready?"true":"false",
         receipt->phase,receipt->querying?"true":"false");
     json_string(json,receipt->id);json_append(json,",\"version\":");json_string(json,receipt->version);
@@ -339,10 +348,32 @@ done:
 
 #include "ai_assistant_submission.inc"
 
+/* The page can name a displayed reply, never supply arbitrary clipboard data. */
+static void ai_chat_copy(host_window_t *s,uint64_t sequence)
+{
+    if(!sequence||!s->ai_unified||!assistant_visible(s)||!s->ai_chat_messages)return;
+    char id[48];snprintf(id,sizeof(id),"ai-copy-%llu",(unsigned long long)sequence);
+    ui_element_presentation_t p={0};p.size=sizeof(p);
+    if(ui_web_view_get_presentation(s->view,id,&p)||!p.visible||!p.enabled)return;
+    yyjson_doc *d=yyjson_read(s->ai_chat_messages,strlen(s->ai_chat_messages),0);
+    yyjson_val *rows=yyjson_obj_get(yyjson_doc_get_root(d),"items"),*item;
+    size_t i,n;
+    yyjson_arr_foreach(rows,i,n,item){
+        if(yyjson_get_uint(yyjson_obj_get(item,"sequence"))!=sequence||
+           !yyjson_equals_str(yyjson_obj_get(item,"role"),"assistant"))continue;
+        const char *text=yyjson_get_str(yyjson_obj_get(item,"content"));
+        int ok=text&&*text&&!ai_copy_text(s,text);
+        s->ai_copied_reply=ok?sequence:0;s->ai_copy_failed=ok?0:sequence;
+        ++s->ai_projection_generation;schedule_refresh(s);break;
+    }
+    yyjson_doc_free(d);
+}
+
 static int ai_assistant_action(host_window_t *s,host_action_t *a)
 {
     if(!s->ai_general)return 0;
     ui_status_t status;
+    if(!strcmp(a->action,"ai-chat-copy")){if(a->id)ai_chat_copy(s,read_id(a->id));return 1;}
     if(!strcmp(a->action,"ai-chat-pick")){
         if(s->ai_unified&&a->id&&strlen(a->id)==64&&strspn(a->id,"0123456789abcdef")==64){
             strcpy_s(s->ai_picked_scope,65,a->id);ai_projection_invalidate(s);++s->ai_projection_generation;schedule_refresh(s);

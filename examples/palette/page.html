@@ -1,0 +1,41 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+body,div,span{display:flex;box-sizing:border-box;font-family:"Microsoft YaHei UI",sans-serif}
+body,div{flex-direction:column}
+body{height:100%;align-items:center;background:#f1f4f8;color:#21334b;margin:0;overflow-y:auto}
+.sheet{width:100%;max-width:794px;padding:44px 24px;gap:20px}
+.line{flex-direction:row;align-items:center;min-height:28px}
+.paper{border-radius:16px;padding:20px;background:#ffffff;gap:12px}
+.label{font-size:13px;line-height:22px;color:#596c86;white-space:pre-wrap}
+.title{font-size:30px;line-height:46px;font-weight:600}
+.chip{background:#e2eaf6;color:#315c88;border-radius:14px;padding:5px 12px;font-size:12px}
+#strip{overflow:hidden;border-radius:10px;height:212px}
+.hex{flex:1;text-align:center;font-family:Consolas;font-size:13px}
+.dark{background:#172230;color:#e4eef9}.dark .paper{background:#253347}
+.dark .chip{background:#314a66;color:#c8e3ff}.dark .label{color:#b4c8e3}
+@media(max-width:510px){.sheet{padding:28px 12px}.paper{padding:10px}.hex{font-size:11px}#strip{height:142px}}
+@media(max-width:352px){#values{flex-direction:column}.hex{flex:0;height:20px;min-height:20px}}
+</style></head>
+<body><div class="sheet">
+ <div class="line"><span class="label" style="flex:1">四时色卡　 /　 自然色系</span><span id="mode" class="chip"></span></div>
+ <span class="title" id="scheme"></span>
+ <div class="paper"><div id="strip" class="line"></div><div id="values" class="line"></div></div>
+ <span id="status" class="label"></span>
+</div><script>
+function el(id){return document.getElementById(id)}
+for(var i=0;i<5;i++){
+ var bar=document.createElement('div');bar.id='color'+i;bar.style.flex='1';bar.style.height='100%';el('strip').appendChild(bar)
+ var number=document.createElement('span');number.id='hex'+i;number.className='hex';el('values').appendChild(number)
+}
+ui.onmessage=function(s){
+ document.body.className=s.dark?'dark':''
+ el('mode').textContent=s.reader?'只读':'可预览'
+ el('scheme').textContent=s.title
+ for(var i=0;i<5;i++){
+  el('color'+i).style.background=s.colors[i]
+  el('hex'+i).textContent=s.colors[i]
+ }
+ el('status').textContent='第 '+s.revision+' 版　·　'+(s.reader?'可询问当前色系。只读视图不能修改色卡。':'可请玄枢试试朝霞、暮色或海潮。预览不改变当前色卡，采用后可以撤销。')
+}
+</script></body></html>

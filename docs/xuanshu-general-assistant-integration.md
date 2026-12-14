@@ -1,12 +1,12 @@
 # 通用应用助手接入指南
 
-2026-11-12。当前开发接口为SDK 0.10.0开发版、API10、标准10、ABI1、包格式1。应用提供业务模型、资源和能力，正式宿主管理一个workspace、Service、Provider、确认、存储及模型轮次。开发总入口与基础UI合同见应用开发标准。[应用开发标准](application-development-standard.md)
+当前开发接口为SDK 0.10.0开发版、API10、标准10、ABI1、包格式1。应用提供业务模型、资源和能力，正式宿主管理一个workspace、Service、Provider、确认、存储及模型轮次。开发总入口与基础UI合同见应用开发标准。[应用开发标准](application-development-standard.md)
 
 ## 匹配的开发材料
 
-本地匹配冻结交付为`build/xuanshu-general-layout-20261112-6b37c1`，delivery-identity SHA256为`2C447E95741824E2C2A94E3EF91EC1782CF75C5870E262D7831C44989C7029CA`。本轮逐项核对当前公共头所在447份源码范围、生产DLL及导入库身份。开发应成套使用这些头、`light-final/ui_framework_runtime.lib`、`ui_framework.dll`和宿主/包。实际程序路径及哈希见清单，冻结范围见独立记录。[匹配清单](xuanshu-general-assistant-delivery-manifest.md)、[冻结记录](xuanshu-general-layout-freeze.md)
+使用 [main 开发步骤](app-quickstart.md)取得同一提交的公共头、导入库、DLL 和正式宿主。正式主宿主为所有 App 提供[统一聊天](xuanshu-chat-turns.md)。业务能力按各实例注册。选区修改参考[潮汐手记](assistant-selected-text.md)，命名视图和草稿参考[四时色卡](../examples/palette/app.c)。自建宿主可参考[原生面板示例](../examples/general_assistant/README.md)。
 
-API10内的Service、P4、P5及通用助手采用独立头和size/version结构追加。同为API10的早期冻结SDK可能缺这些声明和导出。对外接入应取得维护方提供的匹配源码/SDK及清单，记录commit、工作区增量和文件哈希。当前未提交快照的完整身份由交付清单关联，GitHub main的名称本身不足以选定它。SDK获取与构建条件见构建文档。[构建与匹配交付](build-and-validation.md)
+API 10 开发版持续追加独立头和可选声明。早期二进制可能缺少当前符号。历史交付 `6b37c1` 的[匹配清单](xuanshu-general-assistant-delivery-manifest.md)和[冻结记录](xuanshu-general-layout-freeze.md)仅适用于那一版。新构建按[构建与验证](build-and-validation.md)核对依赖和计量条件。
 
 ## 当前支持及选择粒度
 

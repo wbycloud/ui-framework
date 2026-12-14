@@ -75,8 +75,15 @@ int wmain(int argc,wchar_t **argv)
 {
  char path[4096];wchar_t database[4096];ui_workspace_t *workspace;ui_ai_task_request_t q={0};unsigned before;ui_ai_service_state_t state={0};
  if(argc==3&&!wcscmp(argv[1],L"--seed")){CHECK(WideCharToMultiByte(CP_UTF8,0,argv[2],-1,path,sizeof(path),NULL,NULL)>0);workspace=open_service(path);CHECK(wait_phase(UI_AI_READY));q.size=sizeof(q);q.version=1;q.client_request_id="seed";q.input_utf8="unfinished";q.stub_plan_json="{\"steps\":[{\"type\":\"ask\",\"text\":\"must explicitly continue\"},{\"type\":\"text\",\"text\":\"must not automatically run\"}]}";CHECK(ui_ai_submit(service,&q,received)==UI_STATUS_OK);CHECK(wait_run(received,"\"phase\":3"));{DWORD start=GetTickCount();state.size=sizeof(state);state.version=1;do{pump();CHECK(ui_ai_service_get_state(service,&state)==UI_STATUS_OK);}while(state.worker_alive&&GetTickCount()-start<5000);CHECK(!state.worker_alive);}ExitProcess(failures?1:0);}
- if(argc==3){CHECK(CreateDirectoryW(argv[2],NULL)||GetLastError()==ERROR_ALREADY_EXISTS);if(!wcscmp(argv[1],L"--control"))control_case(argv[2]);else if(!wcscmp(argv[1],L"--storage"))storage_case(argv[2]);else if(!wcscmp(argv[1],L"--limits"))limits_case(argv[2]);else return 2;printf("P3 %ls checks=%u failures=%u\n",argv[1],checks,failures);return failures?1:0;}
- if(argc!=2)return 2;CHECK(CreateDirectoryW(argv[1],NULL)||GetLastError()==ERROR_ALREADY_EXISTS);CHECK(_snwprintf_s(database,4096,_TRUNCATE,L"%s/basic-%lu.db",argv[1],GetCurrentProcessId())>=0);CHECK(WideCharToMultiByte(CP_UTF8,0,database,-1,path,sizeof(path),NULL,NULL)>0);
+ /* Windows can reuse a PID across runs. Only --seed shares its caller's files. */
+ if(argc!=2&&argc!=3)return 2;
+ wchar_t directory[4096];const wchar_t *root=argv[argc-1];
+ if((!CreateDirectoryW(root,NULL)&&GetLastError()!=ERROR_ALREADY_EXISTS)||
+    _snwprintf_s(directory,4096,_TRUNCATE,L"%s/run-%lu-%llu",root,GetCurrentProcessId(),GetTickCount64())<0||
+    !CreateDirectoryW(directory,NULL)){fprintf(stderr,"Cannot create fresh service test directory\n");return 1;}
+ fprintf(stderr,"Isolated service test: %ls\n",wcsrchr(directory,L'/')+1);
+ if(argc==3){if(!wcscmp(argv[1],L"--control"))control_case(directory);else if(!wcscmp(argv[1],L"--storage"))storage_case(directory);else if(!wcscmp(argv[1],L"--limits"))limits_case(directory);else return 2;printf("P3 %ls checks=%u failures=%u\n",argv[1],checks,failures);return failures?1:0;}
+ make_path(directory,L"basic",database,path);
  workspace=open_service(path);CHECK(ui_ai_service_quiesce(service)==UI_STATUS_OK);CHECK(ui_ai_service_resume(service)==UI_STATUS_OK);state.size=sizeof(state);state.version=1;CHECK(ui_ai_service_get_state(service,&state)==UI_STATUS_OK);CHECK(state.phase==UI_AI_OPENING||(state.phase==UI_AI_READY&&strlen(state.conversation_id)==36));CHECK(wait_phase(UI_AI_READY));CHECK(ui_ai_service_get_state(service,&state)==UI_STATUS_OK&&strlen(state.conversation_id)==36);
  {ui_ai_service_config_t c={0};ui_ai_service_t *other=NULL;c.size=sizeof(c);c.version=1;c.workspace=workspace;c.storage_path_utf8=path;CHECK(ui_ai_service_create(&c,&other)==UI_STATUS_ALREADY_EXISTS&&!other);CHECK(ui_workspace_destroy(workspace)==UI_STATUS_CANCELLED);}
  q.size=sizeof(q);q.version=1;q.client_request_id="basic";q.input_utf8="中文🙂";q.stub_plan_json="{\"steps\":[]}";early=0;CHECK(ui_ai_submit(service,&q,received)==UI_STATUS_OK&&early);CHECK(wait_run(received,"\"terminal\":true"));CHECK(wait_run(received,"[Stub test model] 中文🙂"));

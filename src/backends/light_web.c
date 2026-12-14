@@ -39,7 +39,7 @@ typedef struct lw_style {
     int width_percent;
     int height_percent;
     int hidden;
-    int scroll;
+    int scroll, follow_end;
     enum { LW_BG_UNSET, LW_BG_SOLID, LW_BG_TRANSPARENT } background_kind;
     unsigned background;
     int display_flex, absolute, left, top, right, bottom;
@@ -83,7 +83,7 @@ typedef struct lw_node {
     ui_rect_t rect;
     ui_rect_t clip;
     int visible;
-    int scroll_y, content_height, scroll_x, content_width;
+    int scroll_y, content_height, scroll_x, content_width, previous_end;
     ui_rect_t viewport;
     int bar_x,bar_y;
     int caret, anchor, text_scroll_x, text_scroll_y;
@@ -411,6 +411,10 @@ static ui_status_t lw_apply_style(lw_style_t *style, char *text)
                 else return UI_STATUS_UNSUPPORTED;
                 if (strcmp(key,"overflow-x")) style->scroll = scrolling;
                 if (strcmp(key,"overflow-y")) style->scroll_x = scrolling;
+            } else if (!strcmp(key,"-ui-scroll-follow")) {
+                if (!strcmp(value,"end")) style->follow_end=1;
+                else if (!strcmp(value,"none")) style->follow_end=0;
+                else return UI_STATUS_UNSUPPORTED;
             } else if (!strcmp(key,"transition")) {
                 if (!strcmp(value,"background-color 120ms ease-out")) style->transition_ms=120;
                 else if (!strcmp(value,"none")) style->transition_ms=0;
@@ -834,9 +838,13 @@ static void lw_motion_stop(lw_view_t *view)
     view->motion_timer=0;
 }
 
-static void lw_compute_style(lw_view_t *view, int index)
+static RECT lw_pixel_rect(const lw_view_t *view, ui_rect_t rect);
+
+static void lw_compute_style(lw_view_t *view, int index, int *paint_only)
 {
     lw_node_t *node = &view->nodes[index];
+    lw_style_t before;
+    if(paint_only&&*paint_only)before=node->style;
     int can_fade = node->visible && node->style.background_kind==LW_BG_SOLID && node->style.transition_ms;
     unsigned old_background = node->style.background;
     unsigned old_ink = node->style.color;
@@ -899,6 +907,17 @@ static void lw_compute_style(lw_view_t *view, int index)
         node->style.flex = 1;
     node->visible = node->attached && !node->style.hidden &&
         (node->parent < 0 || view->nodes[node->parent].visible);
+    /* A plain pointer crossing usually changes only a few colors. Check all
+       descendants (including inherited styles). Any other change requires
+       the normal geometry, hit-test and full repaint pass. */
+    if(paint_only&&*paint_only&&(node->fade_start||memcmp(&before,&node->style,sizeof(before)))){
+        before.background_kind=node->style.background_kind;before.background=node->style.background;
+        before.color=node->style.color;before.border_color=node->style.border_color;
+        if(memcmp(&before,&node->style,sizeof(before)))*paint_only=0;
+        else if(node->visible&&node->clip.width>0&&node->clip.height>0){
+            RECT area=lw_pixel_rect(view,node->clip);InvalidateRect(view->hwnd,&area,FALSE);
+        }
+    }
     /* Commit foreground and background together on a theme switch. */
     if (index==view->root) view->palette_changed=old_background!=node->style.background;
     if (!can_fade || view->palette_changed || old_ink!=node->style.color || !node->visible ||
@@ -922,7 +941,7 @@ static void lw_compute_style(lw_view_t *view, int index)
         node->font_family = node->style.font_family;node->font_italic=node->style.font_italic;
     }
     for (child = node->first_child; child >= 0; child = view->nodes[child].next_sibling)
-        lw_compute_style(view,child);
+        lw_compute_style(view,child,paint_only);
     node->natural_width = node->natural_height = 0;
     if (lw_auto_wrap(node)) {
         view->has_wrapped_text = 1;
@@ -1031,8 +1050,15 @@ static void lw_layout_node(lw_view_t *view, int index, ui_rect_t rect, ui_rect_t
     if(node->content_height<inner.height)node->content_height=inner.height;
     if(node->content_width<inner.width)node->content_width=inner.width;
     if (weights && node->content_height < inner.height) node->content_height = inner.height;
-    if (!view->measuring_wrap && node->scroll_y > node->content_height - inner.height)
-        node->scroll_y = node->content_height - inner.height;
+    if (!view->measuring_wrap) {
+        /* Measure passes temporarily change the available line width. Only
+           compare with the previous completed layout, never an interim size. */
+        int bottom=node->content_height-inner.height;
+        if (node->scroll_y>bottom ||
+            (node->style.scroll&&node->style.follow_end&&node->scroll_y==node->previous_end))
+            node->scroll_y=bottom;
+        node->previous_end=bottom;
+    }
     if (node->scroll_y < 0) node->scroll_y = 0;
     if (!view->measuring_wrap && node->scroll_x > node->content_width - inner.width) node->scroll_x = node->content_width - inner.width;
     if (node->scroll_x < 0) node->scroll_x = 0;
@@ -1132,8 +1158,11 @@ static int lw_wrapped_height(lw_view_t *view,int index,HDC dc,int *changed)
     }else{
         for(int child=node->first_child;child>=0;child=view->nodes[child].next_sibling){
             lw_node_t *c=&view->nodes[child];int h;
-            if(!c->visible||c->style.absolute)continue;
-            flow|=lw_wrapped_height(view,child,dc,changed);
+            if(!c->visible)continue;
+            /* Overlays have their own text flow but do not size their parent. */
+            int wraps=lw_wrapped_height(view,child,dc,changed);
+            if(c->style.absolute)continue;
+            flow|=wraps;
             h=lw_size(c,view->height,0)+c->style.margin[0]+c->style.margin[2];
             if(node->style.row){if(h>height)height=h;}else height+=h;
             ++count;
@@ -1146,7 +1175,7 @@ static int lw_wrapped_height(lw_view_t *view,int index,HDC dc,int *changed)
     }
     return flow;
 }
-static void lw_layout(lw_view_t *view)
+static void lw_layout_pass(lw_view_t *view,int paint_only)
 {
     ui_rect_t viewport = {0, 0, view->width, view->height};
     LARGE_INTEGER start={0},end;
@@ -1154,9 +1183,12 @@ static void lw_layout(lw_view_t *view)
     if(view->trace_enabled){lw_trace(view,0);QueryPerformanceCounter(&start);}
     ++view->layout_depth;
     view->layout_time=ui_motion_ms();
+    if(!view->hwnd||view->dirty||view->restricted||view->dragging||view->pressed>=0)paint_only=0;
     if (view->restricted) ld_layout(view);
     else if (view->root >= 0) {
-        view->has_wrapped_text=0;lw_compute_style(view,view->root);lw_hide_interaction(view);
+        view->has_wrapped_text=0;lw_compute_style(view,view->root,&paint_only);
+        if(paint_only)goto done;
+        lw_hide_interaction(view);
         view->measuring_wrap=view->has_wrapped_text;lw_layout_node(view,view->root,viewport,viewport);
         if(view->has_wrapped_text){
             HDC dc=CreateCompatibleDC(NULL);
@@ -1167,10 +1199,13 @@ static void lw_layout(lw_view_t *view)
     }
     lw_caret(view);
     if (view->hwnd) InvalidateRect(view->hwnd, NULL, FALSE);
+done:
     view->dirty = 0;
     --view->layout_depth;
     if(view->trace_enabled){QueryPerformanceCounter(&end);++view->trace_layouts;view->trace_layout_ms+=(double)(end.QuadPart-start.QuadPart)*1000.0/view->trace_frequency.QuadPart;}
 }
+
+static void lw_layout(lw_view_t *view){lw_layout_pass(view,0);}
 
 static int lw_interrupt(JSRuntime *runtime, void *opaque)
 {
@@ -1361,6 +1396,10 @@ static JSValue lw_dom_set(JSContext *ctx, JSValueConst object, JSValueConst valu
                 JS_FreeCString(ctx,text); return JS_ThrowTypeError(ctx,"duplicate element id");
             }
     }
+    /* Hidden text markers must be readable immediately, but have no box to
+       repaint. Changing display later still invalidates layout normally. */
+    int hidden_text = property == LW_PROP_TEXT && node->kind < 2 &&
+                      node->first_child < 0 && node->style.hidden;
     if (property == LW_PROP_TEXT) {
         if (strcmp(node->text,text)) node->measured_text_valid = 0;
         for (child = node->first_child; child >= 0; child = next) {
@@ -1373,7 +1412,8 @@ static JSValue lw_dom_set(JSContext *ctx, JSValueConst object, JSValueConst valu
     strcpy(destination,text); JS_FreeCString(ctx,text);
     if(property==LW_PROP_VALUE)BR1_WRITE(view,node,"dom-value");
     if (property == LW_PROP_VALUE) lw_sync_value(view,node);
-    view->dirty = 1; return JS_UNDEFINED;
+    if (!hidden_text) view->dirty = 1;
+    return JS_UNDEFINED;
 }
 
 static const char *lw_style_names[] = {"cssText","display","width","height","left","top","right","bottom","position","background","background-color","color","padding","margin","gap","border","border-radius","flex","flex-direction","font-size","font-weight","min-width","max-width","min-height","max-height","overflow-y","align-items","justify-content","white-space","text-align","overflow-x","outline","outline-color","outline-offset"};
@@ -2023,6 +2063,24 @@ static void lw_paint(lw_view_t *view, HDC dc, RECT client, uint32_t *pixels, int
             lw_form_mark(dc,pixels,stride,rect,clip,LW_FOLDER,node->style.color);
         else if(lw_has_class(node->classes,"ui-chevron-down"))
             lw_form_mark(dc,pixels,stride,rect,clip,LW_CHEVRON_DOWN,node->style.color);
+        else if(strstr(node->classes,"ui-")){
+            static const struct {const char *name;enum lw_form_symbol symbol;} icons[]={
+                {"ui-attach",LW_ATTACH},{"ui-arrow-up",LW_UP},{"ui-stop",LW_STOP},{"ui-copy",LW_COPY}};
+            for(size_t k=0;k<sizeof(icons)/sizeof(icons[0]);++k)if(lw_has_class(node->classes,icons[k].name)){
+                RECT mark=rect;
+                /* A labelled button owns the entire hit area. Its leading
+                   padding reserves a gutter for a decorative mark. */
+                if(node->kind==2&&*node->text){
+                    if(node->style.padding[3]<22)break;
+                    int side=lw_pixel(16,view->dpi);
+                    mark.left+=lw_pixel(node->style.padding[3]-21,view->dpi);
+                    mark.top+=(rect.bottom-rect.top-side)/2;
+                    mark.right=mark.left+side;mark.bottom=mark.top+side;
+                }
+                lw_form_mark(dc,pixels,stride,mark,clip,icons[k].symbol,node->style.color);
+                break;
+            }
+        }
         if (lw_input(node)) lw_text_paint(view,node,dc);
         if (node->kind == 5 && node->image) ui_image_draw(view->host,node->image,dc,&rect,node->disabled);
         if (view->restricted && ld_paint_text(view,i,dc)) {}
@@ -2099,8 +2157,7 @@ static LRESULT lw_wnd_inner(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
         }
     }
     if (message==WM_SETTINGCHANGE) {
-        view->motion_enabled=FALSE;
-        SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&view->motion_enabled,0);
+        view->motion_enabled=ui_window_motion_enabled();
         if (!view->motion_enabled) lw_motion_stop(view);
         if(view->root>=0) lw_layout(view);
     }
@@ -2138,7 +2195,7 @@ static LRESULT lw_wnd_inner(HWND hwnd, UINT message, WPARAM wp, LPARAM lp)
         (void)lw_native_input(view, &event); return 0;
     }
     if (message == WM_MOUSELEAVE) {
-        lw_hover(view,-1);lw_layout(view);return 0;
+        lw_hover(view,-1);lw_layout_pass(view,1);return 0;
     }
     if (message == WM_KEYDOWN || message == WM_SYSKEYDOWN || message == WM_KEYUP || message == WM_SYSKEYUP) {
         ui_input_event_t event = {0};
@@ -2198,7 +2255,7 @@ static ui_status_t lw_create_view(void *user, ui_host_t *host, void **out)
     view = (lw_view_t *)calloc(1, sizeof(*view));
     if (!view) return UI_STATUS_OUT_OF_MEMORY;
     view->backend = backend; view->host = host; view->dpi = 96;
-    SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&view->motion_enabled,0);
+    view->motion_enabled=ui_window_motion_enabled();
     view->root = view->focused = view->pressed = -1;view->scroll_focus=-1;view->keyboard_focus=1;
     view->trace_enabled=GetEnvironmentVariableA("UI_UX_TRACE",NULL,0)!=0;if(view->trace_enabled)QueryPerformanceFrequency(&view->trace_frequency);
     view->font = CreateFontW(-14, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
@@ -2446,7 +2503,7 @@ static ui_status_t lw_dispatch_input(void *user, void *data, const ui_input_even
         (void)lw_event(view,hit,11,0);
         if (view->dragging) lw_text_pointer(view,view->focused,event->x,event->y,1);
         if (hit != view->hovered) {
-            lw_hover(view,hit);lw_layout(view);
+            lw_hover(view,hit);lw_layout_pass(view,1);
         }
         if(view->dirty)lw_layout(view);return UI_STATUS_OK;
     }
@@ -2576,6 +2633,15 @@ static ui_status_t lw_post_json(void *user, void *data, const char *json)
     --view->dispatch_depth;
     if (!view->dispatch_depth && view->dirty) lw_layout(view);
     return status;
+}
+
+/* Only an owned component can split one synchronous viewport update. Hold
+ * layout until its last group, including when a callback fails midway. */
+void ui_light_table_batch(ui_web_view_t *web,int begin)
+{
+    lw_view_t *view=(lw_view_t *)web->user_data;
+    if(begin)++view->dispatch_depth;
+    else if(!--view->dispatch_depth&&view->dirty)lw_layout(view);
 }
 
 static ui_status_t lw_get_capabilities(void *user, void *data, uint64_t *capabilities)

@@ -11,10 +11,27 @@ static int result(host_window_t *s,const char *value)
 {DWORD start=GetTickCount();do{char *json=NULL;pump();if(ui_ai_get_run(s->ai,s->ai_run,&json)==UI_STATUS_OK){int found=strstr(json,value)!=NULL;ui_ai_release(json);if(found)return 1;}}while(GetTickCount()-start<5000);return 0;}
 static int close_host(host_window_t *s)
 {DWORD start=GetTickCount();PostMessageW(s->hwnd,WM_CLOSE,0,0);while(IsWindow(s->hwnd)&&GetTickCount()-start<5000)pump();return !IsWindow(s->hwnd)&&!s->workspace&&!s->ai;}
-static void click(host_window_t *s,const char *id)
-{ui_rect_t rect={0};ui_input_event_t e={0};CHECK(ui_web_view_get_element_rect(s->view,id,&rect)==UI_STATUS_OK&&rect.width>0&&rect.height>0);e.size=sizeof(e);e.x=rect.x+rect.width/2;e.y=rect.y+rect.height/2;e.pointer_button=1;e.kind=UI_INPUT_POINTER_DOWN;CHECK(ui_web_view_dispatch_input(s->view,&e)==UI_STATUS_OK);e.kind=UI_INPUT_POINTER_UP;CHECK(ui_web_view_dispatch_input(s->view,&e)==UI_STATUS_OK);pump();}
+static int reveal(host_window_t *s,const char *id,ui_element_presentation_t *p)
+{ui_input_event_t e={0};p->size=sizeof(*p);e.size=sizeof(e);
+ for(unsigned attempt=0;attempt<32;++attempt){ui_rect_t scroll={0};
+  if(ui_web_view_get_presentation(s->view,id,p)!=UI_STATUS_OK||p->rect.width<=0||p->rect.height<=0)return 0;
+  if(p->visible&&p->clip.width>0&&p->clip.height==p->rect.height)return 1;
+  /* The diagnostics resource scrolls at the assistant container. */
+  if(ui_web_view_get_element_rect(s->view,"assistant",&scroll)!=UI_STATUS_OK||scroll.height<=0)break;
+  e.kind=UI_INPUT_WHEEL;e.x=scroll.x+scroll.width-4;e.y=scroll.y+scroll.height/2;e.wheel_delta=p->rect.y<p->clip.y?480:-480;
+  ui_status_t status=ui_web_view_dispatch_input(s->view,&e);CHECK(status==UI_STATUS_OK);if(status)break;pump();}
+ fprintf(stderr,"control %s did not enter the viewport\n",id);return 0;}
+static int click(host_window_t *s,const char *id)
+{ui_element_presentation_t p={0};ui_input_event_t e={0};e.size=sizeof(e);
+ int actionable=reveal(s,id,&p)&&p.enabled;CHECK(actionable);if(!actionable)return 0;
+ e.x=p.clip.x+p.clip.width/2;e.y=p.clip.y+p.clip.height/2;e.pointer_button=1;e.kind=UI_INPUT_POINTER_DOWN;
+ ui_status_t down=ui_web_view_dispatch_input(s->view,&e);CHECK(down==UI_STATUS_OK);if(down)return 0;e.kind=UI_INPUT_POINTER_UP;
+ ui_status_t up=ui_web_view_dispatch_input(s->view,&e);CHECK(up==UI_STATUS_OK);pump();return up==UI_STATUS_OK;}
 static void text(host_window_t *s,const char *id,const char *value)
-{ui_input_event_t e={0};click(s,id);e.size=sizeof(e);e.kind=UI_INPUT_KEY_DOWN;e.key_code='A';e.modifiers=UI_INPUT_MODIFIER_CONTROL;CHECK(ui_web_view_dispatch_input(s->view,&e)==UI_STATUS_OK);e.kind=UI_INPUT_TEXT;e.modifiers=0;e.text_utf8=value;CHECK(ui_web_view_dispatch_input(s->view,&e)==UI_STATUS_OK);pump();}
+{ui_input_event_t e={0};ui_element_presentation_t p={0};if(!click(s,id))return;p.size=sizeof(p);
+ CHECK(ui_web_view_get_presentation(s->view,id,&p)==UI_STATUS_OK&&p.focused);if(!p.focused)return;
+ e.size=sizeof(e);e.kind=UI_INPUT_KEY_DOWN;e.key_code='A';e.modifiers=UI_INPUT_MODIFIER_CONTROL;CHECK(ui_web_view_dispatch_input(s->view,&e)==UI_STATUS_OK);e.kind=UI_INPUT_TEXT;e.modifiers=0;e.text_utf8=value;CHECK(ui_web_view_dispatch_input(s->view,&e)==UI_STATUS_OK);pump();
+ CHECK(ui_web_view_get_presentation(s->view,id,&p)==UI_STATUS_OK&&!strcmp(p.text_utf8,value));}
 int wmain(int argc,wchar_t **argv)
 {
  host_window_t s={0};host_action_t action={0};ui_app_instance_info_t app={0};ui_element_presentation_t p={0};ui_ai_service_state_t before={0},after={0};uint64_t first,second;wchar_t db[4096];char number[32],run[65],conversation[37];
@@ -27,7 +44,8 @@ int wmain(int argc,wchar_t **argv)
  /* A v2 write is rejected without visiting an Assistant/legacy handler. */
  action.action="ai-submit";action.token="write-denied";action.params="{\"steps\":[{\"type\":\"tool\",\"target\":0,\"tool_call_id\":\"write\",\"capability_id\":\"counter.increment\",\"arguments\":{}}]}";process_action(&s,&action);CHECK(result(&s,"\"terminal\":true"));CHECK(result(&s,"\"outcome\":\"failed\""));
  action.token="ask";action.params="{\"steps\":[{\"type\":\"ask\",\"text\":\"explicit question\"}]}";process_action(&s,&action);CHECK(result(&s,"\"phase\":3"));action.action="ai-answer";action.id=s.ai_run;action.command="question-0";action.token="answer-1";action.answer="明确回答";process_action(&s,&action);CHECK(result(&s,"\"terminal\":true"));CHECK(result(&s,"明确回答"));
- action.action="assistant";process_action(&s,&action);pump();p.size=sizeof(p);CHECK(ui_web_view_get_presentation(s.view,"ai-state",&p)==UI_STATUS_OK&&p.visible&&strstr(p.text_utf8,conversation));CHECK(ui_web_view_get_presentation(s.view,"ai-output",&p)==UI_STATUS_OK&&strstr(p.text_utf8,"明确回答"));
+ action.action="assistant";process_action(&s,&action);pump();CHECK(click(&s,"ai-task-facts-toggle"));CHECK(click(&s,"ai-developer-toggle"));
+ CHECK(reveal(&s,"ai-state",&p)&&strstr(p.text_utf8,conversation));CHECK(reveal(&s,"ai-output",&p)&&strstr(p.text_utf8,"明确回答"));
  /* Exercise the actual production page/JS bridge with explicitly simulated
     input. This is read-only chat, never a human-source authority positive. */
  CHECK(MoveWindow(s.hwnd,0,0,1200,1800,FALSE));pump();text(&s,"ai-plan","{\"steps\":[]}");text(&s,"ai-input","UI echo 中文");click(&s,"ai-send");CHECK(result(&s,"UI echo 中文"));CHECK(result(&s,"\"terminal\":true"));pump();CHECK(ui_web_view_get_presentation(s.view,"ai-input",&p)==UI_STATUS_OK&&!p.text_utf8[0]);

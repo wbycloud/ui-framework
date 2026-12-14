@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "ui_framework/light_web.h"
 
 static int failures;
@@ -23,7 +24,11 @@ int main(void)
         ".still.hot{background:#404040}.still.hot:disabled{background:#505050}"
         "@media (min-width:110px){#alternate.hot{background:#606060}}"
         "#ring{position:absolute;left:74px;top:12px;width:32px;height:40px;border:2px solid #202020;border-radius:12px}"
-        "</style><button id='button'></button><div id='ring'></div><script>ui.onmessage=function(m){"
+        "</style><button id='button'></button><div id='ring'></div>"
+        "<span id='proof' style='display:none;position:absolute;top:52px;width:90px;height:20px'></span>"
+        "<script>ui.onmessage=function(m){"
+        "if(m.proof){var p=document.getElementById('proof');p.textContent=m.proof;"
+        "if(m.show)p.style.display='flex';if(m.hide)p.style.display='none';return}"
         "if(m.key){var b=document.getElementById('button')||document.getElementById('alternate');"
         "b.className=m.hot?'still hot':'still';b.id=m.key;b.disabled=!!m.off;return}"
         "if(m.mode)document.body.className=m.mode==='dark'?'dark':'';else document.getElementById('button').className='still'}</script>";
@@ -36,8 +41,27 @@ int main(void)
     ui_web_view_t *view=ui_web_view_create(host,backend);
     if (!view) return 1;
     CHECK(ui_web_view_load_html(view,html)==UI_STATUS_OK);
+    HWND child=(HWND)ui_web_view_native_handle(view);
+    CHECK(child&&ui_web_view_resize(view,112,72,96)==UI_STATUS_OK);
+    if(child){
+        ui_element_presentation_t proof={0};proof.size=sizeof(proof);
+        ShowWindow(root,SW_SHOWNOACTIVATE);
+        CHECK(ValidateRect(child,NULL)&&!GetUpdateRect(child,NULL,FALSE));
+        CHECK(ui_web_view_post_json(view,"{\"proof\":\"first\"}")==UI_STATUS_OK);
+        CHECK(ui_web_view_get_presentation(view,"proof",&proof)==UI_STATUS_OK&&!proof.visible&&!strcmp(proof.text_utf8,"first"));
+        CHECK(!GetUpdateRect(child,NULL,FALSE));
+        CHECK(ui_web_view_post_json(view,"{\"proof\":\"second\",\"show\":true}")==UI_STATUS_OK);
+        CHECK(GetUpdateRect(child,NULL,FALSE));
+        CHECK(ui_web_view_get_presentation(view,"proof",&proof)==UI_STATUS_OK&&proof.visible&&!strcmp(proof.text_utf8,"second"));
+        CHECK(ui_web_view_post_json(view,"{\"proof\":\"third\",\"hide\":true}")==UI_STATUS_OK);
+        CHECK(ui_web_view_get_presentation(view,"proof",&proof)==UI_STATUS_OK&&!proof.visible&&!strcmp(proof.text_utf8,"third"));
+        ShowWindow(root,SW_HIDE);
+    }
     BOOL motion=FALSE;
+    HIGHCONTRASTW hc_mode={0}; hc_mode.cbSize=sizeof(hc_mode);
     SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&motion,0);
+    if(!SystemParametersInfoW(SPI_GETHIGHCONTRAST,sizeof(hc_mode),&hc_mode,0)||
+        (hc_mode.dwFlags&HCF_HIGHCONTRASTON))motion=FALSE;
     for (unsigned dpi=96;dpi<=192;dpi+=48) {
         ui_pixel_buffer_t p={0}; p.size=sizeof(p);
         CHECK(ui_web_view_capture_rgba(view,112,72,dpi,&p)==UI_STATUS_OK);

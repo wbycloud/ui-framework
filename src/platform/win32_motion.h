@@ -9,7 +9,9 @@
 static inline BOOL ui_window_motion_enabled(void)
 {
     BOOL enabled = FALSE;
-    return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&enabled,0) && enabled;
+    HIGHCONTRASTW hc={0};hc.cbSize=sizeof(hc);
+    return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION,0,&enabled,0)&&enabled&&
+        SystemParametersInfoW(SPI_GETHIGHCONTRAST,sizeof(hc),&hc,0)&&!(hc.dwFlags&HCF_HIGHCONTRASTON);
 }
 
 static inline void ui_window_system_frame(HWND window, BOOL compact_corners)

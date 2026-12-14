@@ -5,8 +5,19 @@
 .chat-row { display:flex; flex-direction:row; width:100%; }
 .chat-spacer { flex:1; min-width:20px; }
 .chat-message { width:100%; padding:0; gap:12px; text-align:left; font-size:15px; line-height:25px; }
-.chat-user { width:82%; padding:12px 16px; border-radius:16px; background:#e7eff9; }
-#ai-chat { gap:24px; }
+.chat-user { width:84%; padding:9px 14px; gap:4px; border-radius:15px; background:#e7eff9; }
+.chat-code { padding:10px 12px; border-radius:8px; background:#f2f5fa; font-family:monospace; font-size:13px; }
+.chat-table { gap:1px; border-radius:7px; background:#dce4ef; padding:1px; }
+.chat-cell { flex:1; min-width:0; padding:6px 8px; background:#ffffff; font-size:13px; white-space:pre-wrap; }
+.chat-head { font-weight:600; background:#edf2f8; }
+.dark .chat-code { background:#283649; }
+.dark .chat-table { background:#38485b; }
+.dark .chat-cell { background:#1e2732; }
+.dark .chat-head { background:#283649; }
+.chat-copy { height:26px; width:54px; padding:2px 6px; font-size:12px; border:0; background:transparent; color:#536477; }
+.dark .chat-copy { color:#afc2d8; background:transparent; }
+.chat-copy:hover { background:#e5edf7; }
+.dark .chat-copy:hover { background:#2c3b4f; }
 #ai-attachments img { width:100px; height:80px; }
 .parameter-label { font-size:13px; color:#4e6178; }
 .ai-section { font-size:16px; font-weight:600; padding:8px 0; }
@@ -25,7 +36,6 @@
 #open { width:34px; height:36px; padding:0; }
 #assistant-toggle { width:40px; height:30px; padding:4px; font-size:13px; font-weight:600; }
 #title-space { flex:1; height:40px; min-width:24px; }
-#window-controls { display:flex; flex-direction:row; gap:0; }
 .window-button { width:46px; height:40px; padding:0; border:0; border-radius:0; background:#e8edf3; }
 .window-button:hover { background:#dbe4ee; }
 .window-button:active { background:#cddaea; }
@@ -33,7 +43,6 @@
 #menu-row { display:flex; flex-direction:row; height:28px; background:#f0f3f7; }
 #app-menus { flex:1; min-width:0; height:28px; }
 #menu { width:34px; height:28px; padding:2px; }
-#tabs { display:flex; flex-direction:row; gap:0; height:40px; align-items:center; }
 .tab { display:flex; flex-direction:row; gap:0; height:32px; border-radius:8px; background:#e8edf3; }
 .tab-name { height:32px; min-width:0; padding:4px 12px; border:0; border-radius:8px; background:transparent; text-align:left; font-size:13px; }
 .tab-close { width:26px; height:32px; padding:0; border:0; border-radius:8px; background:transparent; font-size:10px; color:#536477; }
@@ -42,12 +51,11 @@
 .tab-close:hover { background:#d2deed; color:#263142; }
 .tab-close:active { background:#cddaea; }
 .tab.closing { background:#e3e9ef; }
-#body { display:flex; flex-direction:row; flex:1; }
 #workspace { flex:1; height:100%; position:relative; overflow:hidden; background:#f0f3f7; }
 #empty { flex:1; height:100%; min-width:0; padding:16px; gap:14px; align-items:center; justify-content:center; }
 #empty-title { width:100%; text-align:center; font-size:25px; font-weight:600; }
 #app-chrome { position:absolute; left:0; top:0; width:100%; height:100%; }
-#assistant { width:380px; height:100%; padding:0; gap:0; background:#ffffff; overflow-y:hidden; }
+#assistant { position:absolute; top:0; right:0; width:380px; height:100%; padding:0; gap:0; background:#ffffff; overflow-y:hidden; }
 /* UI_HOST_DEV_BEGIN */
 #advanced-toggle { height:28px; text-align:left; border:0; background:#f0f3f7; }
 #result { min-height:40px; padding:8px; background:#f0f3f7; font-size:12px; }
@@ -109,7 +117,6 @@
 #ai-toolbar { height:54px; padding:8px 14px; gap:4px; }
 #ai-main-title { flex:1; min-width:0; padding:0; border:0; font-size:15px; font-weight:600; white-space:nowrap; }
 #ai-toolbar button,#ai-task-overview button { border:0; border-radius:8px; }
-#ai-chat-menu { width:34px; height:32px; padding:0; font-size:18px; }
 #ai-chat-menu-items { width:164px; margin:0 14px 4px; padding:5px; gap:2px; border-radius:10px; border:1px solid #b9c6d5; }
 #ai-chat-menu-items button { text-align:left; padding:3px 10px; height:30px; }
 #ai-composer-tools #ai-model-propose,#ai-composer-tools #ai-cancel { width:80px; }
@@ -117,13 +124,11 @@
 .dark .assistant-message-note { color:#becedf; }
 #ai-daily-content { flex:1; min-height:0; gap:0; }
 #ai-scroll { flex:1; min-height:0; overflow-y:auto; padding:24px; gap:20px; }
-#ai-empty-chat { flex:1; min-height:150px; gap:12px; justify-content:center; align-items:center; }
-#ai-empty-title { font-size:22px; font-weight:600; }
-#ai-task-overview { padding:0; gap:6px; font-size:12px; }
+.chat-feed { -ui-scroll-follow:end; }
 #ai-question-box { padding:10px; border:1px solid #d2dce7; border-radius:8px; }
 #ai-composer { padding:16px 24px 24px; gap:6px; background:#ffffff; }
 #ai-composer-card { position:relative; padding:12px; gap:6px; border:1px solid #cbd6e3; border-radius:16px; background:#f8fafd; }
-#ai-input { height:64px; padding:4px; font-size:15px; border:0; background:transparent; }
+#ai-input { height:62px; padding:4px 1px; font-size:15px; border:0; background:transparent; }
 #ai-composer-tools button { height:32px; padding:4px 10px; border:0; border-radius:8px; }
 #ai-view-scope { padding:4px 10px; border-radius:8px; }
 @media (prefers-reduced-motion: no-preference) {
@@ -144,19 +149,21 @@
 </style></head><body><span id="ai-projection-proof" style="display:none"></span>
 <div id="shell">
  <header id="top" class="row">
-  <button id="recent" class="host-tool glyph" title="最近成功打开的应用">&#xE70D;</button><div id="tabs"></div>
+  <button id="recent" class="host-tool glyph" title="最近成功打开的应用">&#xE70D;</button><div id="tabs" style="display:flex;flex-direction:row;gap:0;height:40px;align-items:center;"></div>
   <button id="tab-more" class="host-tool glyph" title="当前打开的标签" style="display:none">&#xE712;</button>
   <button id="open" class="host-tool glyph" title="打开应用包 · Ctrl+Shift+O">&#xE710;</button><div id="title-space"></div>
-  <button id="assistant-toggle" class="host-tool" title="显示或收起助手工作台">AI</button>
+  <button id="assistant-toggle" class="host-tool" title="显示或收起玄枢助手" aria-label="玄枢助手">玄枢</button>
   <button id="menu" class="host-tool glyph" title="宿主选项">&#xE712;</button>
-   <div id="window-controls"><button id="window-min" class="window-button glyph" title="最小化">&#xE921;</button>
+   <div id="window-controls" style="display:flex;flex-direction:row;gap:0;"><button id="window-min" class="window-button glyph" title="最小化">&#xE921;</button>
    <button id="window-max" class="window-button glyph" title="最大化 / 还原">&#xE922;</button>
    <button id="window-close" class="window-button glyph" title="关闭宿主">&#xE8BB;</button></div>
  </header>
  <div id="menu-row"><div id="app-menus"></div></div>
- <main id="body">
+ <main id="body" style="display:flex;flex-direction:row;flex:1;position:relative;">
+  <div id="assistant-slot" style="width:0;"></div>
+  <div id="assistant-frame" style="position:absolute;top:0;left:0;height:100%;overflow:hidden;display:none">
   <aside id="assistant" class="column">
-   <div id="ai-box" class="column" style="display:none"><div id="ai-toolbar" class="row"><span id="ai-main-title" class="ai-section">玄枢 · 只读助手</span><button id="ai-chat-menu" title="聊天选项" aria-label="聊天选项" style="display:none">⋯</button><button id="ai-chat-back" style="display:none">返回聊天</button><button id="ai-history-toggle">记录</button><button id="ai-model-toggle">设置</button><button id="ai-maintenance-toggle" style="display:none">维护</button>
+   <div id="ai-box" class="column" style="display:none"><div id="ai-toolbar" class="row"><span id="ai-main-title" class="ai-section">玄枢 · 只读助手</span><button id="ai-chat-menu" title="聊天选项" aria-label="聊天选项" style="width:34px;height:32px;padding:0;font-size:18px;display:none">⋯</button><button id="ai-drawer-close" class="glyph" title="收起玄枢" aria-label="收起玄枢" style="display:none;width:30px;height:30px;padding:0;font-family:Segoe MDL2 Assets;font-size:13px">&#xE76B;</button><button id="ai-chat-back" style="display:none">返回聊天</button><button id="ai-history-toggle">记录</button><button id="ai-model-toggle">设置</button><button id="ai-maintenance-toggle" style="display:none">维护</button>
 <!-- UI_HOST_DEV_BEGIN -->
 <button id="ai-developer-toggle">开发诊断</button>
 <!-- UI_HOST_DEV_END -->
@@ -166,7 +173,7 @@
      <span class="label">模型ID</span><input id="ai-model-name" placeholder="您选定的 DeepSeek 模型ID"/><div class="row"><button id="ai-model-save">保存用户模型配置</button><button id="ai-model-key">原生窗口设置密钥</button></div>
       <span id="ai-model-ready" class="muted" style="display:none"></span><button id="ai-model-diagnostics-toggle" style="display:none">查看诊断</button>
       <div id="ai-model-diagnostics" class="column"><span id="ai-model-state"></span><button id="ai-model-copy">复制脱敏诊断（不授权、不发送）</button><span id="ai-copy-notice"></span></div>
-</div><div id="ai-active-task" class="column"></div><div id="ai-empty-chat" class="column"><span class="glyph studio-mark" style="width:42px;height:42px;padding:9px;border-radius:13px;font-size:20px">&#xE8BD;</span><span id="ai-empty-title" style="width:100%;text-align:center">有什么可以帮你？</span></div><div id="ai-chat" class="column"></div><div id="ai-draft-card" class="column" style="display:none"><img id="ai-draft-image"/><span id="ai-draft-status" class="muted"></span><div class="row"><button id="ai-draft-adopt" class="primary">采用草图</button><button id="ai-draft-discard">放弃</button></div></div><div id="ai-clarification" class="column" style="display:none"></div><div id="ai-task-overview" class="column" style="display:none"><span id="ai-status-line"></span><div class="row"><button id="ai-task-facts-toggle">详情</button><button id="ai-operation-repair" style="display:none">查看本地修复</button><button id="ai-operation-redraft" title="将原任务文字复制到新草稿" style="display:none">重新生成方案</button><button id="ai-cancel">取消</button></div><span id="ai-repair-notice" class="muted" style="display:none"></span><span id="ai-cancel-notice"></span></div><div id="ai-question-box" class="column" style="display:none"><div id="ai-question" class="muted"></div><span id="ai-answer-label" class="label">关联问题回复（仅回答当前问题）</span><input id="ai-answer" placeholder="回答关联问题"/><button id="ai-answer-send">回复此问题</button></div><div id="ai-task-facts" class="column" style="display:none"><button id="ai-view-saved-scope" style="display:none">查看发送内容</button><textarea id="ai-task-state" readonly="readonly" style="height:155px"></textarea><div class="row"><button id="ai-task-state-prev">前页</button><span id="ai-task-state-page"></span><button id="ai-task-state-next">后页</button></div><span id="ai-task-title" class="ai-section">当前任务与处理状态</span><span id="ai-current-content"></span><span id="ai-result-label" class="muted">当前任务结果（与新任务草稿分开）</span><textarea id="ai-output" readonly="readonly" style="height:120px"></textarea><div id="ai-output-pages" class="row"><button id="ai-output-prev">前段</button><span id="ai-output-page"></span><button id="ai-output-next">后段</button></div><div id="ai-control-bar" class="column" style="display:none"><button id="ai-takeover">手动接管应用</button><button id="ai-return">交回AI</button><span id="ai-control-state"></span></div><div id="ai-professional-tasks" class="column"></div><button id="ai-evidence-toggle" style="display:none">查看业务结果与依据 ▸</button><div id="ai-evidence-box" class="column" style="display:none"><textarea id="ai-evidence" readonly="readonly" style="height:150px"></textarea><div class="row"><button id="ai-evidence-prev">前页</button><span id="ai-evidence-page"></span><button id="ai-evidence-next">后页</button></div></div></div><div id="ai-message-box" class="column" style="display:none"><span id="ai-message-title"></span><textarea id="ai-message-detail" readonly="readonly" style="height:140px"></textarea><div class="row"><button id="ai-message-detail-prev">前页</button><span id="ai-message-detail-page"></span><button id="ai-message-detail-next">后页</button></div></div><div id="ai-node-undo-box" class="column" style="display:none"><span class="label">撤销范围（新的本地操作）</span><textarea id="ai-node-undo-preview" readonly="readonly" style="height:150px"></textarea><button id="ai-node-undo" disabled="disabled">确认撤销此步骤（新操作）</button></div><div id="ai-draft-range" class="column" style="display:none">     <span class="label">新提案范围草稿（仅下次保存提案使用）</span><span>选择要发送的历史片段（默认不选；可通过上方历史翻页）：</span><div id="ai-model-history" class="column"></div>
+</div><div id="ai-active-task" class="column"></div><div id="ai-empty-chat" class="column" style="flex:1;min-height:150px;gap:12px;justify-content:center;align-items:center;"><span class="glyph studio-mark" style="width:42px;height:42px;padding:9px;border-radius:13px;font-size:20px">&#xE8BD;</span><span id="ai-empty-title" style="font-size:22px;font-weight:600;width:100%;text-align:center">有什么可以帮你？</span></div><div id="ai-chat" class="column" style="gap:20px;"></div><div id="ai-draft-card" class="column" style="display:none"><img id="ai-draft-image"/><span id="ai-draft-status" class="muted"></span><div class="row"><button id="ai-draft-adopt" class="primary">采用草图</button><button id="ai-draft-discard">放弃</button></div></div><div id="ai-clarification" class="column" style="display:none"></div><div id="ai-task-overview" class="column" style="padding:0;gap:6px;font-size:12px;display:none"><span id="ai-status-line"></span><div class="row"><button id="ai-task-facts-toggle">详情</button><button id="ai-operation-repair" style="display:none">查看本地修复</button><button id="ai-operation-redraft" title="将原任务文字复制到新草稿" style="display:none">重新生成方案</button><button id="ai-cancel">取消</button></div><span id="ai-repair-notice" class="muted" style="display:none"></span><span id="ai-cancel-notice"></span></div><div id="ai-question-box" class="column" style="display:none"><div id="ai-question" class="muted"></div><span id="ai-answer-label" class="label">关联问题回复（仅回答当前问题）</span><input id="ai-answer" placeholder="回答关联问题"/><button id="ai-answer-send">回复此问题</button></div><div id="ai-task-facts" class="column" style="display:none"><button id="ai-view-saved-scope" style="display:none">查看发送内容</button><textarea id="ai-task-state" readonly="readonly" style="height:155px"></textarea><div class="row"><button id="ai-task-state-prev">前页</button><span id="ai-task-state-page"></span><button id="ai-task-state-next">后页</button></div><span id="ai-task-title" class="ai-section">当前任务与处理状态</span><span id="ai-current-content"></span><span id="ai-result-label" class="muted">当前任务结果（与新任务草稿分开）</span><textarea id="ai-output" readonly="readonly" style="height:120px"></textarea><div id="ai-output-pages" class="row"><button id="ai-output-prev">前段</button><span id="ai-output-page"></span><button id="ai-output-next">后段</button></div><div id="ai-control-bar" class="column" style="display:none"><button id="ai-takeover">手动接管应用</button><button id="ai-return">交回AI</button><span id="ai-control-state"></span></div><div id="ai-professional-tasks" class="column"></div><button id="ai-evidence-toggle" style="display:none">查看业务结果与依据 ▸</button><div id="ai-evidence-box" class="column" style="display:none"><textarea id="ai-evidence" readonly="readonly" style="height:150px"></textarea><div class="row"><button id="ai-evidence-prev">前页</button><span id="ai-evidence-page"></span><button id="ai-evidence-next">后页</button></div></div></div><div id="ai-message-box" class="column" style="display:none"><span id="ai-message-title"></span><textarea id="ai-message-detail" readonly="readonly" style="height:140px"></textarea><div class="row"><button id="ai-message-detail-prev">前页</button><span id="ai-message-detail-page"></span><button id="ai-message-detail-next">后页</button></div></div><div id="ai-node-undo-box" class="column" style="display:none"><span class="label">撤销范围（新的本地操作）</span><textarea id="ai-node-undo-preview" readonly="readonly" style="height:150px"></textarea><button id="ai-node-undo" disabled="disabled">确认撤销此步骤（新操作）</button></div><div id="ai-draft-range" class="column" style="display:none">     <span class="label">新提案范围草稿（仅下次保存提案使用）</span><span>选择要发送的历史片段（默认不选；可通过上方历史翻页）：</span><div id="ai-model-history" class="column"></div>
      <button id="ai-model-catalog">选择当前应用的只读目标与能力</button><span id="ai-model-target"></span><div id="ai-model-resources" class="column"></div><div id="ai-model-projection" class="column"></div>
 <!-- UI_HOST_DEV_BEGIN -->
      <div id="ai-general-range" class="column" style="display:none"><div id="ai-task-suggestions" class="column"></div><div id="ai-profile-choices" class="column"></div><div id="ai-parameter-cards" class="column"></div><button id="ai-target-add">加入／更新此草稿目标</button><div id="ai-target-drafts" class="column"></div></div>
@@ -242,7 +249,7 @@
 </div>
 <!-- UI_HOST_DEV_END -->
 
-</div></div><div id="ai-composer" class="column"><div id="ai-composer-card" class="column"><span id="ai-draft-version" style="display:none"></span><span id="ai-input-label" style="display:none">消息输入</span><textarea id="ai-input" title="消息输入" placeholder="发消息，或粘贴、拖入图片…"></textarea><div id="ai-attachments" class="column" style="max-height:120px;overflow-y:auto"></div><div id="ai-composer-tools" class="row" style="gap:6px"><button id="ai-operate" style="display:none">代操作</button><button id="ai-draft-range-toggle">高级范围</button><button id="ai-attachment-add" style="display:none">附件</button><button id="ai-attachment-clear" style="display:none">移除附件</button><span id="ai-composer-scope" class="muted"></span><span id="ai-composer-model" class="muted" title="当前草稿使用的模型"></span><button id="ai-model-propose" class="primary">发送消息</button></div></div><span id="ai-error" style="display:none"></span><span id="ai-save-notice" class="muted"></span><button id="ai-save-check" style="display:none">核对保存</button><button id="ai-view-scope" style="display:none">查看本次发送内容</button><span id="ai-native-scope" class="muted" style="display:none"></span><div id="ai-object-choices" class="column" style="display:none"></div><span id="ai-object-proof" style="display:none"></span><span id="ai-turn-proof" style="display:none"></span><button id="ai-turn-toggle" style="display:none"></button><span id="ai-work-proof" style="display:none"></span><button id="ai-work-toggle" style="display:none"></button><span id="ai-composer-hint" class="muted"></span><button id="ai-go-settings" style="display:none">去设置</button></div></div></div>
+</div></div><div id="ai-composer" class="column"><div id="ai-composer-card" class="column"><div id="ai-context-line" class="row" style="display:none;min-height:26px"><span id="ai-native-scope" class="muted" style="display:none;flex:1;min-width:0;padding:4px 0;line-height:19px;white-space:pre-wrap"></span><button id="ai-turn-toggle" class="chat-copy" style="display:none;width:94px"></button><button id="ai-unlink-object" class="chat-copy" style="display:none;width:44px" title="只发送文字和已选附件">移除</button></div><span id="ai-draft-version" style="display:none"></span><span id="ai-input-label" style="display:none">消息输入</span><textarea id="ai-input" title="消息输入" placeholder="发消息，或粘贴、拖入图片…"></textarea><div id="ai-attachments" class="column" style="max-height:120px;overflow-y:auto"></div><div id="ai-composer-tools" class="row" style="gap:6px"><button id="ai-operate" style="display:none">代操作</button><button id="ai-draft-range-toggle">高级范围</button><button id="ai-attachment-add" style="display:none">附件</button><button id="ai-attachment-clear" style="display:none">移除附件</button><span id="ai-composer-scope" class="muted"></span><span id="ai-composer-model" class="muted" title="当前草稿使用的模型"></span><button id="ai-model-propose" class="primary">发送消息</button></div></div><span id="ai-error" style="display:none"></span><span id="ai-save-notice" class="muted"></span><button id="ai-save-check" style="display:none">核对保存</button><button id="ai-view-scope" style="display:none">查看本次发送内容</button><div id="ai-object-choices" class="column" style="display:none"></div><span id="ai-object-proof" style="display:none"></span><span id="ai-turn-proof" style="display:none"></span><span id="ai-work-proof" style="display:none"></span><button id="ai-work-toggle" style="display:none"></button><span id="ai-composer-hint" class="muted" style="white-space:pre-wrap;line-height:20px"></span><button id="ai-go-settings" style="display:none">去设置</button></div></div></div>
 
 <!-- UI_HOST_DEV_BEGIN -->
    <div id="command-diagnostics" class="column">
@@ -264,9 +271,13 @@
 
 <!-- UI_HOST_DEV_END -->
   </aside>
+  </div>
   <section id="workspace"><div id="empty" class="column"><span id="empty-icon" class="glyph studio-mark" style="width:56px;height:56px;padding:12px;font-size:26px;border-radius:16px">&#xE8F1;</span><span id="empty-title">你的应用工作区</span>
    <span class="muted" style="width:100%;text-align:center;font-size:13px">选择 .uapp 文件，或按 Ctrl+Shift+O 打开。</span>
-   <button id="empty-open" class="primary" style="width:144px;height:38px;margin-top:4px;border-radius:10px;font-size:14px">打开应用包</button>
+   <div id="empty-actions" class="row" style="gap:10px;margin-top:4px;justify-content:center">
+    <button id="empty-open" class="primary" style="width:158px;height:38px;border-radius:10px;font-size:14px">打开应用包</button>
+    <button id="empty-chat" style="width:158px;height:38px;border-radius:10px;font-size:14px">与玄枢对话</button>
+   </div>
   </div><div id="app-chrome"></div></section>
 
  </main>
@@ -345,6 +356,7 @@ function applyLanguage(s){languageTexts=s.texts||{};for(var i=0;i<staticLanguage
  element('ai-go-settings').addEventListener('click',function(){showChatPage('settings')});
  element('ai-chat-toggle-object').addEventListener('click',function(){showChatPage('');send('ai-chat-toggle-object')});
  element('ai-chat-new').addEventListener('click',function(){showChatPage('');send('ai-chat-new')});
+ element('ai-unlink-object').addEventListener('click',function(){send('ai-chat-toggle-object')});
  element('ai-turn-toggle').addEventListener('click',function(){if(model.ai.previousTurn)send('ai-chat-toggle-turn',{id:model.ai.previousTurn})});
  element('ai-work-toggle').addEventListener('click',function(){var id=model.ai.composerWorkCandidate;if(id)send('ai-toggle-adopted-work',{id:id})});
  function showMaintenance(value){
@@ -404,6 +416,7 @@ function applyLanguage(s){languageTexts=s.texts||{};for(var i=0;i<staticLanguage
   }
   if(a.unified&&!chatLayout){
    chatLayout=true;
+   element('ai-scroll').className='column chat-feed';
    ['ai-history-toggle','ai-model-toggle','ai-maintenance-toggle'].forEach(function(id){element('ai-chat-menu-items').appendChild(element(id))});
 /* UI_HOST_DEV_BEGIN */
    element('ai-chat-menu-items').appendChild(element('ai-developer-toggle'));
@@ -414,6 +427,9 @@ function applyLanguage(s){languageTexts=s.texts||{};for(var i=0;i<staticLanguage
    });
    element('ai-composer-tools').appendChild(element('ai-cancel'));
    element('ai-scroll').appendChild(element('ai-professional-tasks'));
+   var review=element('ai-view-scope');
+   review.className='primary';review.style.height='34px';
+   element('ai-scroll').appendChild(review);
    element('ai-maintenance-box').appendChild(element('ai-task-facts'));
    element('ai-task-facts').appendChild(element('ai-operation-repair'));
    element('ai-task-facts').appendChild(element('ai-repair-notice'));
@@ -423,7 +439,7 @@ function applyLanguage(s){languageTexts=s.texts||{};for(var i=0;i<staticLanguage
   showElement('ai-daily-content',available&&!focused);
   showElement('ai-draft-range-toggle',!separate||generalTechnical());
   if(a.unified){
-   showElement('ai-chat-menu',!focused);showElement('ai-chat-back',focused);
+   showElement('ai-chat-menu',!focused);showElement('ai-drawer-close',!focused);showElement('ai-chat-back',focused);
    showElement('ai-chat-menu-row',chatMenuOpen&&!focused);
    showElement('ai-history-panel',available&&historyOpen&&!realExpanded);
    showElement('ai-history-box',false);
@@ -703,12 +719,12 @@ element('ai-graph-cancel').disabled=!g.run_id||g.terminal;
    else if(a.phase!==2)blocked='聊天服务已停止接收消息。';
    else if(a.ambiguous)blocked='先选定本次消息所指的对象。';
    else if(config.pending)blocked='正在保存模型配置，请稍候。';
-   else if(!config.ready){blocked='在设置中保存模型和密钥后即可发送。';settings=true;}
+   else if(!config.ready){blocked=!config.model_id?'还没有选择模型，请先打开设置。':'模型已配置，请在设置中检查本机密钥。';settings=true;}
    else if(draft&&((a.assistantTask||{}).operation_task||{}).visual_error)blocked='这份草图的图像检查未完成，无法继续修改。';
    else if(draft&&draft.check===1)blocked='正在检查草图，完成后可继续修改。';
    element('ai-model-propose').disabled=!!blocked||dailyWaiting||!element('ai-input').value.trim();
    var hint=blocked;
-   if(!hint&&!a.priceReady)hint='计价缺失或已过期，消息只能保存到本地。';
+   if(!hint&&!a.priceReady)hint=(a.priceHint||'计价缺失或已过期。')+'本次不会发送。';
    else if(!hint&&!generalPriceReady(a)){hint='当前计价适用于 deepseek-flash，请在设置中选择该模型。';settings=true;}
    if(a.attachmentNotice)hint=hint?hint+' '+a.attachmentNotice:a.attachmentNotice;
    element('ai-composer-hint').textContent=hint;showElement('ai-composer-hint',!!hint);
@@ -819,23 +835,79 @@ element('ai-graph-cancel').disabled=!g.run_id||g.terminal;
  element('ai-attachment-add').addEventListener('click',function(){dailyDraftChanged();realSaveDraft();send('ai-attachment-add')});
  element('ai-attachment-clear').addEventListener('click',function(){dailyDraftChanged();realSaveDraft();send('ai-attachment-clear')});
  element('ai-evidence-toggle').addEventListener('click',function(){generalEvidence=!generalEvidence;element('ai-evidence-box').style.display=generalEvidence?'flex':'none'});
+ // A small display subset. All model text stays text, including markup and URLs.
+ var chatBlocks=0;
+ function chatTable(block,value){
+  var lines=value.split('\n'),rows=[],i,j;
+  if(lines.length<3||lines.length>7||lines[0].indexOf('|')<0)return false;
+  for(i=0;i<lines.length;i++){
+   var line=lines[i].trim();
+   var cells=line.slice(line.charAt(0)==='|'?1:0,line.length-(line.slice(-1)==='|'?1:0)).split('|');
+   if(cells.length<2||cells.length>4||i&&cells.length!==rows[0].length)return false;
+   for(j=0;j<cells.length;j++){
+    cells[j]=cells[j].trim();
+    if(i===1&&!/^:?-{3,}:?$/.test(cells[j]))return false;
+   }
+   rows.push(cells);
+  }
+  var cost=(rows.length-1)*(rows[0].length+1);
+  if(chatBlocks+cost>96)return false;
+  chatBlocks+=cost;block.className='column chat-table';
+  for(i=0;i<rows.length;i++)if(i!==1){
+   var row=document.createElement('div');block.appendChild(row);row.className='row';row.style.gap='1px';
+   for(j=0;j<rows[i].length;j++){
+    var cell=document.createElement('span');row.appendChild(cell);cell.id=block.id+'-cell-'+i+'-'+j;
+    cell.className='chat-cell'+(i?'':' chat-head');cell.textContent=rows[i][j];
+   }
+  }
+  return true;
+ }
+ function chatParagraphs(body,excerpt){
+  var sections=excerpt.split(/(^\x60\x60\x60[^\n]*\n[\s\S]*?^\x60\x60\x60[ \t]*$)/m),blocks=[];
+  for(var s=0;s<sections.length;s++){
+   if(s%2)blocks.push({code:true,text:sections[s].replace(/^[^\n]*\n/,'').replace(/\n\x60\x60\x60[ \t]*$/,'')});
+   else{
+    var parts=sections[s].split(/\n\n+/);
+    for(var j=0;j<parts.length;j++){
+     var part=parts[j];
+     if(part.trim())blocks.push({text:part.slice(part.charAt(0)==='\n'?1:0,part.length-(part.slice(-1)==='\n'?1:0))});
+    }
+   }
+  }
+  if(!blocks.length||blocks.length>24||chatBlocks+blocks.length>96||
+     blocks.length===1&&!/\*\*|\x60|^#{1,3} |^[-*] |\|/m.test(excerpt))return false;
+  chatBlocks+=blocks.length;body.className='column';body.style.gap='10px';
+  // Avoid a nested callback around RegExp operations on the embedded JS stack.
+  for(var i=0;i<blocks.length;i++){
+   var b=blocks[i],p=document.createElement('span'),value=b.text;body.appendChild(p);p.id=body.id+'-block-'+i;p.style.whiteSpace='pre-wrap';
+   if(b.code){p.className='chat-code';p.textContent=value;continue;}
+   if(chatTable(p,value))continue;
+   if(/^\*\*[^*]+\*\*$|^#{1,3} /.test(value))p.style.fontWeight='600';
+   p.textContent=value.replace(/^#{1,3} /gm,'').replace(/\*\*([^*\n]+)\*\*/g,'$1').replace(/\x60([^\x60\n]+)\x60/g,'$1').replace(/^[-*] /gm,'• ');
+  }
+  return true;
+ }
  function generalMessage(root,id,role,text,attachments){
   var row=document.createElement('div');root.appendChild(row);row.className='chat-row';row.id=id;
   if(role==='user'){var spacer=document.createElement('div');row.appendChild(spacer);spacer.className='chat-spacer';}var message=document.createElement('div');row.appendChild(message);message.className='column chat-message'+(role==='user'?' chat-user':'');
+  if(role==='user'&&!(attachments&&attachments.length)&&text.length<=21&&!/[\r\n\t]/.test(text)){
+   var shortWidth=36;
+   for(var j=0;j<text.length;j++)shortWidth+=/[a-z0-9 ]/.test(text[j])?10:16;
+   if(shortWidth<=220)message.style.width=shortWidth+'px';
+  }
   var who=document.createElement('span');message.appendChild(who);who.id=id+'-role';who.style.display='none';who.textContent=role==='user'?'你':'玄枢';
   var body=document.createElement('span');message.appendChild(body);body.id=id+'-body';var excerpt=text.slice(0,1200)+(text.length>1200?'…':'');
-  var paragraphs=excerpt.split(/\n\n+/);
-  if(role==='user'||paragraphs.length>24||paragraphs.length===1&&!/\*\*|`/.test(excerpt)){body.style.whiteSpace='pre-wrap';body.textContent=excerpt;}
-  else{body.className='column';body.style.gap='14px';
-   for(var pi=0;pi<paragraphs.length;pi++){
-    var paragraph=document.createElement('span'),value=paragraphs[pi];body.appendChild(paragraph);paragraph.id=body.id+'-block-'+pi;paragraph.style.whiteSpace='pre-wrap';
-    if(/^\*\*[^*]+\*\*$/.test(value))paragraph.style.fontWeight='600';
-    paragraph.textContent=value.replace(/\*\*([^*\n]+)\*\*/g,'$1').replace(/`([^`\n]+)`/g,'$1').replace(/^[-*] /gm,'• ');
-   }
-  }
+  if(role==='user'||!chatParagraphs(body,excerpt)){body.style.whiteSpace='pre-wrap';body.textContent=excerpt;}
   if(attachments)for(var i=0;i<attachments.length;i++){var file=document.createElement('span');file.className='muted';file.textContent='附件 · '+attachments[i].name+(attachments[i].local_only?' · 本地预览':'');message.appendChild(file);}
   if(text.length>1200){var more=document.createElement('button');more.textContent='查看消息全文';more.addEventListener('click',function(){element('ai-message-box').style.display='flex';element('ai-message-title').textContent=who.textContent+' · 消息全文';pageText('ai-message-detail',text)});message.appendChild(more);}
   return message;
+ }
+ function chatCopy(body,sequence,a){
+  var copy=document.createElement('button');body.appendChild(copy);
+  copy.id='ai-copy-'+sequence;copy.className='chat-copy ui-copy';copy.title='复制回复原文';
+  copy.style.padding='2px 6px 2px 25px';copy.style.width=sequence===a.copyFailed?'84px':sequence===a.copiedReply?'72px':'60px';
+  copy.textContent=sequence===a.copiedReply?'已复制':sequence===a.copyFailed?'重试复制':'复制';
+  copy.addEventListener('click',function(){send('ai-chat-copy',{id:sequence})});
  }
  function paintChatVisibility(general){
   var visible=!general||!realExpanded,hasMessages=element('ai-chat').children.length>0;
@@ -854,6 +926,7 @@ element('ai-graph-cancel').disabled=!g.run_id||g.terminal;
    if(aiCancelRun===r.run_id)return '正在停止，等待保存结果。';
    if(task.plan_waiting&&!a.draftImage)return '等待你核对并确认修改。';
    if(a.active===r.run_id&&!task.plan_waiting){
+    if(op&&op.selected_text&&op.phase===0&&op.facts)return '正在根据选段拟稿…';
     if(op&&op.phase===0&&op.format_error_byte)return '方案格式有误，正在重新生成一次…';
     if(op&&(op.phase===1||op.phase===7))return '正在读取已选对象…';
     if(op&&op.phase===4)return '正在提交已确认的修改…';
@@ -868,6 +941,8 @@ element('ai-graph-cancel').disabled=!g.run_id||g.terminal;
   var note=operationPlanError(a);
   if(note)return note;
   var error=task.error||r.error,delivery=r.remote_delivery;
+  if(delivery==='not_sent'&&r.committed&&task.price_ready===false&&task.requests_reserved===0&&
+    (error==='assistant_send_conditions'||error==='operation_billing_unavailable'))return '已保存到本地，计价不可用，未发送。';
   var reasons={operation_preflight_blocked:(task.result||r.reply||'应用尚未就绪。').split('\n')[0],
    batch_target_changed:'应用对象已变化。',operation_target_changed:'应用对象已变化。',
    operation_model_changed:'模型配置已变化。',target_or_profile_changed:'应用对象或模型配置已变化。',
@@ -880,15 +955,34 @@ element('ai-graph-cancel').disabled=!g.run_id||g.terminal;
    (delivery==='remote_processing_unknown'?'远端结果未能确认。':delivery==='not_sent'?'当前请求未发送。':delivery==='response_received'?'已收到模型回复。':'')+
    (op&&op.attempted===0?'画布或文档未修改。':op&&op.committed>op.verified?'修改已提交，读回尚未确认。':op&&op.attempted>op.verified?'请核对应用中的实际结果。':'');
  }
+ function proposedValue(chat,task){
+  var operation=task.operation_task||{},plan=summaryParse(operation.plan),facts=summaryParse(operation.facts);
+  if(!plan||!facts||!plan.goal||!plan.goal.equals||!plan.actions||plan.actions.length!==1)return;
+  var goal=plan.goal,where=facts[goal.observation],dest=goal.equals;
+  var before=where&&where[goal.field],after=dest.from?(facts[dest.from]||{})[dest.field]:dest.value;
+  function scalar(v){return typeof v==='string'||typeof v==='number'||typeof v==='boolean'}
+  if(!scalar(before)||!scalar(after)||before===after)return;
+  var box=document.createElement('div');box.id='ai-change-preview';box.className='column';box.style.gap='8px';
+  function part(label,value,id,primary){
+   var tag=document.createElement('span');tag.className='muted';tag.style.height='19px';tag.textContent=label;box.appendChild(tag);
+   var p=document.createElement('span');p.id=id;p.className=primary?'studio-mark':'chat-code';
+   p.style.cssText='font-family:Microsoft YaHei UI;font-size:14px;padding:10px 12px;border-radius:10px;white-space:pre-wrap;line-height:23px';
+   p.textContent=String(value).length>600?String(value).slice(0,600)+'…（全文见核对页）':String(value);
+   box.appendChild(p);
+  }
+  part(operation.selected_text?'原文':'当前值',before,'ai-value-before',false);
+  part(operation.selected_text?'建议稿 · 尚未写入':'目标值 · 尚未写入',after,'ai-value-after',true);
+  chat.appendChild(box);
+ }
  function paintConversation(a){
   var task=a.assistantTask||{},r=a.run||{},messages=(a.unified&&a.chatMessages?a.chatMessages:a.messages).items||[],note=a.unified?chatMessageNote(a):'';
   var partial=a.unified&&task.text_only&&!r.terminal?r.reply||'':'';
   var adjustment=a.unified&&(task.operation_task||{}).latest_adjustment||'';
-  var key=JSON.stringify([messages,task.root_run,task.result,task.attachments,a.unified,r.run_id,note,partial,adjustment]);
+  var key=JSON.stringify([messages,task.root_run,task.result,task.attachments,a.unified,r.run_id,note,partial,adjustment,a.copiedReply,a.copyFailed]);
   if(generalChatKey!==key){
    generalChatKey='';var chat=element('ai-chat'),redraft=element('ai-operation-redraft'),selected=null;
    if(a.unified)element('ai-task-overview').appendChild(redraft);
-   clear(chat);var files=summaryParse(task.attachments)||[];
+   chatBlocks=0;clear(chat);var files=summaryParse(task.attachments)||[];
    for(var i=0;i<messages.length;i++){
     var m=messages[i];if(!m.content)continue;
     if(m.role==='assistant'&&m.run_id===r.run_id){
@@ -897,19 +991,21 @@ element('ai-graph-cancel').disabled=!g.run_id||g.terminal;
     }
     var current=m.role==='user'&&m.run_id===r.run_id;
     var body=generalMessage(chat,'ai-message-'+m.sequence,m.role,m.content,current?files:null);
+    if(a.unified&&m.role==='assistant')chatCopy(body,String(m.sequence),a);
     if(current)selected=body;
    }
    if(adjustment)selected=generalMessage(chat,'ai-current-adjustment','user',adjustment,null);
    if(note){
     if(!selected&&r.input)selected=generalMessage(chat,'ai-current-user','user',r.input,files);
     if(selected){
-     var status=document.createElement('span');status.id='ai-current-message-status';status.className='assistant-message-note';
-     status.textContent=note;selected.appendChild(status);
+     var status=document.createElement('span');status.id='ai-current-message-status';status.className='assistant-message-note';status.style.whiteSpace='pre-wrap';
+     selected.style.width='84%';status.textContent=note;selected.appendChild(status);
      if(operationPlanError(a))selected.appendChild(redraft);
     }
    }
    var reply=partial||(!a.unified||!r.terminal||r.outcome==='completed'?task.result:'');
    if(reply&&(!messages.length||messages[messages.length-1].content!==reply))generalMessage(chat,'ai-message-current','assistant',reply,null);
+   if(a.unified&&task.root_run===a.selected&&task.plan_waiting&&!a.draftImage&&!r.terminal)proposedValue(chat,task);
    generalChatKey=key;
   }
   paintChatVisibility(a.general);
@@ -977,11 +1073,11 @@ element('ai-graph-cancel').disabled=!g.run_id||g.terminal;
   if(a.attachmentRevision!==lastAttachmentRevision){if(lastAttachmentRevision!==null){dailyDraftChanged();realSaveDraft();}lastAttachmentRevision=a.attachmentRevision;}
   var filesKey=JSON.stringify([!!a.unified,a.draftAttachments||[]]);
   if(generalFilesKey!==filesKey){generalFilesKey='';var area=element('ai-attachments');clear(area);
-    (a.draftAttachments||[]).forEach(function(file,i){var title=document.createElement('span');title.id='ai-attachment-label-'+i;title.textContent=a.unified?'附件 · '+file.name:file.name+' · '+file.bytes+'字节'+(file.localOnly?' · 仅本地预览，不发送图片':' · 选中后进入任务快照');area.appendChild(title);if(!a.unified&&file.image&&file.image!=='0'){var image=document.createElement('img');image.src=file.image;area.appendChild(image)}});generalFilesKey=filesKey;
+    (a.draftAttachments||[]).forEach(function(file,i){var title=document.createElement('span');title.id='ai-attachment-label-'+i;if(a.unified)title.style.cssText='font-size:13px;line-height:20px;white-space:pre-wrap';title.textContent=a.unified?'附件 · '+file.name:file.name+' · '+file.bytes+'字节'+(file.localOnly?' · 仅本地预览，不发送图片':' · 选中后进入任务快照');area.appendChild(title);if(!a.unified&&file.image&&file.image!=='0'){var image=document.createElement('img');image.src=file.image;area.appendChild(image)}});generalFilesKey=filesKey;
   }
   if(task.plan_waiting){
    element('ai-status-line').textContent='请核对并确认接下来的操作。';
-   element('ai-model-confirm').textContent=operation&&operation.repair_source?'确认执行本地操作':operation?'授权本次代操作':'确认执行这些步骤';
+   element('ai-model-confirm').textContent=operation&&operation.repair_source?'确认执行本地操作':operation?(operation.selected_text?'确认替换选段':'授权本次代操作'):'确认执行这些步骤';
    element('ai-model-confirm').disabled=!realExpanded||!realDetails||!(a.disclosureChunks||[]).length||a.phase!==2||!generalPriceReady(a);
   }else element('ai-model-confirm').textContent=operation&&operation.repair_source?'采用修复并核对操作':'确认发送';
   if(task.root_run)pageText('ai-output',task.result||task.error||(task.plan_waiting?'请核对有限计划与完整请求详情。':'正在处理当前任务；实际步骤见上方专业子任务。'));
@@ -1069,7 +1165,13 @@ element('ai-continue').disabled=r.phase!==8;element('ai-send').disabled=a.phase!
   showElement('ai-cancel',a.unified?!!stop:hasTask&&!r.terminal);
   showElement('ai-model-propose',!stop);
   if(a.unified){
-   element('ai-model-propose').textContent='发送';
+   var submit=element('ai-model-propose'),stopButton=element('ai-cancel'),attach=element('ai-attachment-add');
+   submit.textContent=a.priceReady?'发送':'仅存本地';
+   submit.className=a.priceReady?'primary ui-arrow-up':'primary';
+   submit.style.padding=a.priceReady?'2px 14px 2px 34px':'2px 8px';
+   submit.style.borderRadius='16px';
+   stopButton.className='ui-stop';stopButton.style.padding='2px 9px 2px 28px';stopButton.style.borderRadius='16px';
+   attach.className='chat-copy ui-attach';attach.style.padding='2px 8px 2px 27px';attach.style.width='65px';
    element('ai-cancel').textContent=aiCancelRun&&stop===aiCancelRun?'停止中':'停止';
    element('ai-cancel').disabled=!!aiCancelRun&&stop===aiCancelRun;
   }
@@ -1091,8 +1193,10 @@ element('ai-continue').disabled=r.phase!==8;element('ai-send').disabled=a.phase!
   }
   showElement('ai-object-choices',a.unified&&a.ambiguous&&options.length>0);
   element('ai-turn-proof').textContent=a.chatHistoryProof||'[]';
-  element('ai-turn-toggle').textContent=a.chatHistoryProof==='[]'?'引用上一轮':'移除引用';
+  element('ai-turn-toggle').textContent=a.chatHistoryProof==='[]'?(a.quoteTurns>1?'引用最近 '+a.quoteTurns+' 轮':'引用上一轮'):'移除引用';
+  showElement('ai-context-line',a.unified&&!!(a.previousTurn||a.composerScope));
   showElement('ai-turn-toggle',a.unified&&!!a.previousTurn);
+  showElement('ai-unlink-object',a.unified&&!revising&&!a.previousTurn&&!a.textOnly&&!!a.composerScope);
   element('ai-chat-new').disabled=!!a.active||dailyWaiting;
   element('ai-chat-toggle-object').textContent=a.textOnly?'关联当前应用':'仅聊文字';
   showElement('ai-chat-toggle-object',a.unified&&!revising&&(a.textOnly||!!a.composerScope));
@@ -1110,7 +1214,7 @@ element('ai-continue').disabled=r.phase!==8;element('ai-send').disabled=a.phase!
   showElement('ai-operation-repair',!!planError&&r.error==='operation_invalid_response'&&!(localOperation||{}).visual_preview&&!generalTechnical());
   element('ai-repair-notice').textContent=repairFailed?'无法修复此方案，或原对象已变化。可重新生成方案。':'';
   showElement('ai-repair-notice',!!repairFailed);
-  element('ai-view-scope').textContent=a.unified?'核对操作':a.draftImage?'查看草图范围':localOperation&&localOperation.repair_source?'查看本地方案':'查看本次发送内容';
+  element('ai-view-scope').textContent=a.unified?(localOperation&&localOperation.selected_text?'核对选段修改':'核对操作'):a.draftImage?'查看草图范围':localOperation&&localOperation.repair_source?'查看本地方案':'查看本次发送内容';
   if(repairFailed&&a.selected===repairOpening)repairOpening='';
   if(repairOpening&&current&&r.committed&&!r.terminal&&localOperation&&localOperation.repair_source===repairOpening){
    repairOpening='';if(!settingsOpen&&!maintenanceOpen)showRange(true,true);
@@ -1138,8 +1242,8 @@ element('ai-continue').disabled=r.phase!==8;element('ai-send').disabled=a.phase!
 
  }
  function setTheme(value) { var next=!!value;if(dark===next)return;dark=next;document.body.className = dark ? 'dark' : ''; }
- action('menu','menu');action('recent','recent');action('tab-more','tabs');action('open','open');action('empty-open','open');
- action('assistant-toggle','assistant');action('window-min','window-min');action('window-max','window-max');action('window-close','exit');
+ action('menu','menu');action('recent','recent');action('tab-more','tabs');action('open','open');action('empty-open','open');action('empty-chat','assistant');
+ action('assistant-toggle','assistant');action('ai-drawer-close','assistant');action('window-min','window-min');action('window-max','window-max');action('window-close','exit');
 
 /* UI_HOST_DEV_BEGIN */
  element('advanced-toggle').addEventListener('click',function(){advanced=!advanced;element('advanced').style.display=advanced?'flex':'none';element('advanced-toggle').textContent=advanced?frameworkText('高级：参数、事务与详细记录 ▾'):frameworkText('高级：参数、事务与详细记录 ▸')});
@@ -1248,6 +1352,14 @@ element('ai-continue').disabled=r.phase!==8;element('ai-send').disabled=a.phase!
   var status=keep(root,chromeNodes,'status',function(){var n=document.createElement('div');n.className='muted chrome';n.style.padding='4px 8px';return n;});live.status=true;place(status,state.statusRect);status.textContent=state.status||state.activeLabel+' · '+state.dpi+' DPI';prune(root,chromeNodes,live);if(panelFocus.indexOf('panel-tab-')===0){var focused=element(panelFocus);if(focused)focused.focus()}chromeSignature=signature;
  }
  function titleTip(n){n.addEventListener('mouseenter',function(){send('tooltip',{id:n.id})});n.addEventListener('mouseleave',function(){send('tooltip-hide')});n.addEventListener('keydown',function(e){if(e.keyCode===112){e.preventDefault();if(n.id.indexOf('tab-')===0)send('tab-title',{id:n.id.slice(4)});else send('tooltip',{id:n.id})}else if(e.keyCode===27)send('tooltip-hide')})}
+ function positionAssistant(state){
+  var frame=element('assistant-frame'),width=state.assistantWidth||380;
+  if(!frame.moved){element('body').appendChild(frame);frame.moved=true;}
+  element('assistant-slot').style.width=(state.assistant&&!state.overlay?width:0)+'px';
+  frame.style.width=(state.drawerWidth===undefined?width:state.drawerWidth)+'px';
+  frame.style.display=state.assistant?'flex':'none';
+  element('assistant').style.width=width+'px';
+ }
  function paintState(state) {
   paintAI(state.ai);
   if(state.ai&&state.ai.enabled&&state.ai.phase!==6){if(maintenanceOpen){paintEdit(state.ai);paintGraph(state.ai);}if(!state.ai.general)paintConversation(state.ai);}
@@ -1256,7 +1368,11 @@ element('ai-continue').disabled=r.phase!==8;element('ai-send').disabled=a.phase!
    var row=keep(tabs,tabNodes,tab.id,function(){var n=document.createElement('div');n.className='tab';n.name=button('tab-'+tab.id,'','activate',{id:tab.id});titleTip(n.name);n.appendChild(n.name);n.close=button('close-'+tab.id,'\uE8BB','close',{id:tab.id},'tab-close glyph');n.appendChild(n.close);return n;});
    row.name.textContent=tab.title;row.name.className='tab-name';row.name.disabled=tab.closing;row.close.disabled=tab.closing;row.className='tab'+(tab.active?' active':'')+(tab.closing?' closing':'');row.style.display=tab.visible?'flex':'none';row.name.style.width=(state.tabWidth-26)+'px';
   }prune(tabs,tabNodes,alive);element('tabs').style.width=(state.tabWidth*state.tabCount)+'px';element('tab-more').style.display=state.tabOverflow?'flex':'none';element('window-max').className='window-button glyph'+(state.maxHover?' hovered':'')+(state.maxPressed?' pressed':'');element('window-max').textContent=state.maximized?'\uE923':'\uE922';
-  element('menu-row').style.display=state.chromeSuppressed?'none':'flex';element('assistant').style.width=(state.assistantWidth||380)+'px';element('workspace').style.display='flex';var chatInset=(state.assistantWidth||380)>=340?16:12;showElement('ai-composer-model',!(state.ai&&state.ai.general)&&(state.assistantWidth||380)>=340);element('ai-scroll').style.padding='24px '+chatInset+'px';element('ai-composer').style.padding='10px '+chatInset+'px 16px';element('empty').style.display=state.tabs.length?'none':'flex';element('assistant').style.display=state.assistant?'flex':'none';showElement('assistant-toggle',!state.appWindow);element('assistant-toggle').className='host-tool'+(state.assistant?' active':'');
+  if(!state.tabs.length){
+   showElement('empty-chat',!state.appWindow&&!state.assistant);
+   element('empty-actions').className=state.compact?'column':'row';
+  }
+  showElement('menu-row',!state.chromeSuppressed&&!!(state.menuGroups&&state.menuGroups.length));positionAssistant(state);element('workspace').style.display='flex';var chatInset=(state.assistantWidth||380)>=340?16:12;showElement('ai-composer-model',!(state.ai&&state.ai.general)&&(state.assistantWidth||380)>=340);element('ai-scroll').style.padding='24px '+chatInset+'px';element('ai-composer').style.padding='10px '+chatInset+'px 16px';element('empty').style.display=state.tabs.length?'none':'flex';element('assistant').style.display=state.assistant?'flex':'none';showElement('assistant-toggle',!state.appWindow);element('assistant-toggle').className='host-tool'+(state.assistant?' active':'');element('assistant-toggle').textContent=state.compact?'AI':'玄枢';
 
 /* UI_HOST_DEV_BEGIN */
   element('target').textContent=state.targetLabel||frameworkText('选择应用');element('command').textContent=state.commandTitle||state.command||frameworkText('选择操作');element('result').textContent=state.result||frameworkText('选择目标和操作后执行。');paintParams(state);element('schema').value=state.schema||'';element('log').value=state.log||'';updateInvoke();element('cancel').disabled=!state.canCancel;
@@ -1324,7 +1440,10 @@ paintChrome(state);
    if(q.next===2){generalProjection=null;element('ai-projection-proof').textContent=q.generation+':'+q.hash;}
   }catch(e){generalProjection=null;element('ai-projection-proof').textContent='';throw e;}
  }
- ui.onmessage=function(state) {if(state.type==='general-projection'){generalProjectionPart(state);return;}if(state.type==='projection'){projectionPart(state);return;}if(state.texts){if(languageRevision&&BigInt(state.languageRevision)<BigInt(languageRevision))return;if(languageRevision!==state.languageRevision){languageRevision=state.languageRevision;applyLanguage(state);
+ ui.onmessage=function(state) {
+  if(state.type==='drawer'){element('assistant-frame').style.width=state.width+'px';return;}
+  if(state.type==='focus-composer'){element('ai-input').focus();return;}
+  if(state.type==='general-projection'){generalProjectionPart(state);return;}if(state.type==='projection'){projectionPart(state);return;}if(state.texts){if(languageRevision&&BigInt(state.languageRevision)<BigInt(languageRevision))return;if(languageRevision!==state.languageRevision){languageRevision=state.languageRevision;applyLanguage(state);
 /* UI_HOST_DEV_BEGIN */
 element('advanced-toggle').textContent=frameworkText(advanced?'高级：参数、事务与详细记录 ▾':'高级：参数、事务与详细记录 ▸')
 /* UI_HOST_DEV_END */

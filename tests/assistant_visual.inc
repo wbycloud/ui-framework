@@ -126,6 +126,17 @@ static int visual_fixture_reference(host_window_t *s)
 
 #include "assistant_attachment_input.inc"
 
+static int registered_read_fixture(host_window_t *s,const char *capability,const char *reply)
+{
+    char *read=general_read_wire(capability),*answer=general_wire(reply,0);
+    yyjson_mut_doc *sequence=yyjson_mut_doc_new(NULL);yyjson_mut_val *steps=sequence?yyjson_mut_arr(sequence):NULL;
+    if(steps)yyjson_mut_doc_set_root(sequence,steps);
+    int ok=steps&&read&&answer&&yyjson_mut_arr_add_strcpy(sequence,steps,read)&&yyjson_mut_arr_add_strcpy(sequence,steps,answer);
+    char *series=ok?yyjson_mut_write(sequence,0,NULL):NULL;free(read);free(answer);yyjson_mut_doc_free(sequence);
+    ok=series&&!ui_ai_model_fixture(s->ai,1,series)&&!ui_ai_model_fixture(s->ai,5,"isolated-registered-read");
+    free(series);return ok;
+}
+
 static int host_unified_image_read_tools(host_window_t *s,const wchar_t *package)
 {
     s->ai_unified=1;
@@ -139,12 +150,7 @@ static int host_unified_image_read_tools(host_window_t *s,const wchar_t *package
     assistant_context_choice_t choice={0};char caption[640];
     CHECK(ai_composer_scope(s,&choice,caption)&&choice.registered_read&&strstr(caption,"页面摘要"));
     /* Same registered app, without a reference image: its declared read is callable. */
-    char *read=general_read_wire("browser.snapshot"),*answer=general_wire("已读取当前页面。",0);
-    yyjson_mut_doc *sequence=yyjson_mut_doc_new(NULL);yyjson_mut_val *steps=yyjson_mut_arr(sequence);
-    yyjson_mut_doc_set_root(sequence,steps);
-    CHECK(read&&answer&&yyjson_mut_arr_add_strcpy(sequence,steps,read)&&yyjson_mut_arr_add_strcpy(sequence,steps,answer));
-    char *series=yyjson_mut_write(sequence,0,NULL);free(read);free(answer);yyjson_mut_doc_free(sequence);
-    CHECK(series&&!ui_ai_model_fixture(s->ai,1,series)&&!ui_ai_model_fixture(s->ai,5,"isolated-registered-read"));free(series);
+    CHECK(registered_read_fixture(s,"browser.snapshot","已读取当前页面。"));
     CHECK(visual_fixture_send(s,"读取当前页面。")&&model_wait(s,"\"outcome\":\"completed\"")&&host_daily_idle(s));
     CHECK(model_wait(s,"\"tool_calls\":1")&&s->ai->model_config->requests==2);
     CHECK(visual_fixture_select_reference(s));
@@ -186,7 +192,8 @@ static int host_unified_context(host_window_t *s,const wchar_t *package)
         !s->ai_draft_image&&host_operation_memory(app.host,10,"r1"));
     if(!failures)CHECK(visual_fixture_reference(s)&&s->ai->model_config->requests==3&&host_operation_memory(app.host,10,"r1"));
     if(!failures){
-        click(s,"ai-chat-menu");click(s,"ai-chat-new");pump(s);
+        click(s,"ai-chat-menu");CHECK(host_wait_new_chat(s));
+        click(s,"ai-chat-new");pump(s);
         const char *plain[]={"先画耳廓。"};
         CHECK(host_daily_hidden(s,"ai-native-scope")&&visual_fixture_responses(s,plain,1,0)&&
             visual_fixture_send(s,"只聊画法。")&&model_wait(s,"\"outcome\":\"completed\"")&&host_daily_idle(s));

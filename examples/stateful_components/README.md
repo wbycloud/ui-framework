@@ -30,6 +30,8 @@ $env:UI_STATE_EXAMPLE_PROFILE='A'
 ./build/current/framework_host.exe ./build/current/stateful_components.uapp
 ```
 
+选择 `webview2` 时，项目树和 OSMesa 图像预览使用实际 WebView2 Runtime。带 C2 受保护输入的表格、属性表单和对话框使用 Light，布局和档案操作仍经原有能力绑定。
+
 提供方使用绝对路径；实际 GL 函数由 OSMesa surface 解析，图片是应用实际 frame 的 RGBA 读回。示例不部署软件 WGL DLL 到 Runtime 目录。当前构建保持 `UI_BUILD_TESTS=ON`，因为示例复用了完整测试场景。
 
 ## 身份、存储与操作
@@ -81,7 +83,7 @@ UST1 是**示例应用自己的容器**，不是新公共框架存储接口。32
 ctest --test-dir build/current -R '^ui_stateful_components_(light|webview2)$' --output-on-failure
 ```
 
-[串行脚本](../../tests/run-stateful-components.ps1) 每次创建独立证据目录，调用新进程和真实宿主，使用公共 presentation 的可见 grip 中心换算 screen 坐标，实际 SendInput 调宽后保存、关闭、再启动恢复。主槽额外加上 host-relative 槽偏移，不能把 view-local 当成 host 坐标。Light 检查同 HWND 原生捕获；Runtime 使用浏览器 DOM pointer capture，记录 hit 窗口／线程及最终宽度，不能要求其等于框架线程的 GetCapture。
+[串行脚本](../../tests/run-stateful-components.ps1) 每次创建独立证据目录并启动新进程。实际 SendInput 在公共 presentation 提供的可见 grip 上改变列宽，持久化动作通过隔离构建的 C2 测试夹具执行。脚本检查各内容槽的实际后端、原生捕获、生成的档案、跨进程恢复和关闭卸载。
 
 覆盖 96/144/192 程序 DPI、两实例和锁冲突、重排列／删除新增列、单列／全表重置、草稿与实际 GL 再渲染、缺失／空／截断／非法／未来文件、失败 create/mount 和锁回收。脚本保存当前 EXE、DLL、包哈希、原日志和真实 BMP；不会删除已有证据或 Runtime 用户目录。
 
@@ -92,7 +94,7 @@ ctest --test-dir build/current -R '^ui_stateful_components_(light|webview2)$' --
 
 菜单 Language / 语言 提供简体中文和English。应用create先按稳定A/B档案读取语言，在注册、mount和首次呈现前提交；没有有效文件时选择本示例的明确英文默认值。框架不为它写偏好。选语言后先提交本host，再由应用保存；保存失败提示、保留运行语言，不谎报持久化成功。
 
-`profile-A/B.ust.language` 是独立应用文件UIL1，不改UST1/UCW1/ULYT。恰好16字节：偏移0为UIL1；4为小端uint32版本1；8为语言1（zh-CN）或2（en-US）；9为档案ASCII A/B；10–15必须零。缺失保持应用英文默认；空、截断、非法、档案不符及未来版本整体拒绝并提示，不覆盖原文件。用户显式选择时，写同目录临时文件、FlushFileBuffers、MoveFileEx(REPLACE_EXISTING|WRITE_THROUGH)。关闭不自动保存语言，已有状态文件不需要迁移。
+`profile-A/B.ust.language` 是独立应用文件UIL1，不改UST1/UCW1/ULYT。恰好16字节：偏移0为UIL1；4为小端uint32版本1；8为语言1（zh-CN）或2（en-US）；9为档案ASCII A/B；10–15必须零。缺失保持应用英文默认。空、截断、非法、档案不符及未来版本整体拒绝，窗口底部显示原因，原文件保留。用户显式选择时，写同目录临时文件、FlushFileBuffers、MoveFileEx(REPLACE_EXISTING|WRITE_THROUGH)。关闭不自动保存语言，已有状态文件不需要迁移。
 
 档案锁与原状态共用，第二实例使用B；用户/根目录也由应用选择。关闭重启选择同一档案可恢复，不能用instance_id给偏好命名。环境变量只选择示例档案和测试目录，不作为框架语言来源。
 

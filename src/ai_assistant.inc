@@ -319,11 +319,13 @@ static ui_status_t ao_scope(ui_ai_service_t *s,const ui_ai_assistant_request_t *
     yyjson_val *operation=yyjson_obj_get(entry,"operation");
     if(!operation){yyjson_doc_free(d);return UI_STATUS_OK;}
     yyjson_val *adopted=yyjson_obj_get(entry,"adopted_run");
+    yyjson_val *selected=yyjson_obj_get(entry,"selected_text");
     const char *name=yyjson_get_str(operation),*source=yyjson_get_str(adopted);
     const ui_cap_target_v2_t *target=q->targets;
     ui_status_t status=UI_STATUS_VALIDATION_FAILED;
     if(name&&strlen(name)==yyjson_get_len(operation)&&ai_text(name,64,0)&&q->target_count==1&&
-       yyjson_arr_size(list)==1&&yyjson_obj_size(entry)==(adopted?2u:1u)&&(!q->attachment_count||a->composer_send)&&
+       yyjson_arr_size(list)==1&&yyjson_obj_size(entry)==1u+(adopted!=NULL)+(selected!=NULL)&&
+       (!selected||(a->composer_send&&!adopted&&yyjson_is_true(selected)))&&(!q->attachment_count||a->composer_send)&&
        (!adopted||(a->composer_send&&source&&strlen(source)==yyjson_get_len(adopted)&&ai_id(source)))&&
        (!q->parent_run_id||!*q->parent_run_id)&&q->task.history_selection_json&&!strcmp(q->task.history_selection_json,"[]")&&
        q->task.disclosure_projection_json&&!strcmp(q->task.disclosure_projection_json,"{\"capabilities\":[],\"fields\":[]}")&&
@@ -334,12 +336,14 @@ static ui_status_t ao_scope(ui_ai_service_t *s,const ui_ai_assistant_request_t *
         yyjson_doc *spec=a->scope?yyjson_read(a->scope,strlen(a->scope),0):NULL;
         yyjson_val *root=yyjson_doc_get_root(spec);
         if(!status&&(!yyjson_arr_size(yyjson_obj_get(root,"actions"))||
+           (selected&&!yyjson_is_str(yyjson_obj_get(root,"selection_field")))||
            !yyjson_equals_str(yyjson_obj_get(root,"resource"),target->resource.resource_id)))status=UI_STATUS_VALIDATION_FAILED;
         if(!status){
             a->operation=calloc(1,sizeof(*a->operation));
             if(!a->operation)status=UI_STATUS_OUT_OF_MEMORY;
             else{
-                a->operation->check_readiness=check_readiness;
+                a->operation->selected_text=selected!=NULL;
+                a->operation->check_readiness=check_readiness||a->operation->selected_text;
                 if(a->composer_send)
                     (void)ui_ai_operation_preview_supported(app.host,name,&a->operation->preview);
                 strcpy_s(a->operation->id,sizeof(a->operation->id),name);

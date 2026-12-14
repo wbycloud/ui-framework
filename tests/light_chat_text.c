@@ -69,6 +69,44 @@ int main(void)
         CHECK(!strcmp(changed.text_utf8,"short replacement"));
         CHECK(changed.rect.height==text_height("short replacement",changed.rect.width,96));
     }
+    /* A clipped overlay still measures its children without displacing its siblings. */
+    snprintf(page,sizeof(page),"<style>body,div{display:flex;flex-direction:column}"
+        "body{margin:0;width:100%%;height:100%%}span{font-family:'Microsoft YaHei UI';font-size:15px;line-height:25px;white-space:pre-wrap}"
+        "#overlay{position:absolute;left:0;top:0;width:190px;height:100%%}"
+        "#message{padding:10px 12px}</style><body><div id='overlay'><div><span id='message'>%s</span>"
+        "<span id='next'>next</span></div></div><span id='background'>app</span></body>",words);
+    CHECK(ui_web_view_load_html(view,page)==UI_STATUS_OK);
+    for(unsigned dpi=96;dpi<=192;dpi+=48){
+        ui_element_presentation_t message={0},next={0},background={0};
+        message.size=next.size=background.size=sizeof(message);
+        CHECK(ui_web_view_resize(view,640,500,dpi)==UI_STATUS_OK);
+        CHECK(ui_web_view_get_presentation(view,"message",&message)==UI_STATUS_OK);
+        CHECK(ui_web_view_get_presentation(view,"next",&next)==UI_STATUS_OK);
+        CHECK(ui_web_view_get_presentation(view,"background",&background)==UI_STATUS_OK);
+        CHECK(message.rect.height>=text_height(words,message.rect.width-24,dpi)+20);
+        CHECK(next.rect.y>=message.rect.y+message.rect.height&&background.rect.y==0);
+    }
+    /* A message stream follows new content only while reading the end. */
+    CHECK(ui_web_view_load_html(view,"<style>body,div{display:flex;flex-direction:column}"
+        "body{margin:0;height:100%;width:100%}#log{flex:1;overflow-y:auto;-ui-scroll-follow:end}"
+        "#start{height:360px}#tail{height:30px}</style><body><div id='log'><span id='start'>earlier</span>"
+        "<span id='tail'>now</span></div></body><script>ui.onmessage=function(m){document.getElementById('start').style.height=m.height}</script>")==UI_STATUS_OK);
+    for(unsigned dpi=96;dpi<=192;dpi+=48){
+        ui_rect_t tail={0},earlier={0},after={0};ui_input_event_t wheel={0};
+        CHECK(ui_web_view_resize(view,300,220,dpi)==UI_STATUS_OK);
+        CHECK(ui_web_view_post_json(view,"{\"height\":\"360px\"}")==UI_STATUS_OK);
+        CHECK(!ui_web_view_get_element_rect(view,"tail",&tail)&&tail.y+tail.height==220);
+        CHECK(ui_web_view_post_json(view,"{\"height\":\"520px\"}")==UI_STATUS_OK);
+        CHECK(!ui_web_view_get_element_rect(view,"tail",&tail)&&tail.y+tail.height==220);
+        wheel.size=sizeof(wheel);wheel.kind=UI_INPUT_WHEEL;wheel.x=60;wheel.y=90;wheel.wheel_delta=120;
+        CHECK(!ui_web_view_dispatch_input(view,&wheel));
+        CHECK(!ui_web_view_get_element_rect(view,"start",&earlier)&&earlier.y>220-550);
+        CHECK(ui_web_view_post_json(view,"{\"height\":\"680px\"}")==UI_STATUS_OK);
+        CHECK(!ui_web_view_get_element_rect(view,"start",&after)&&after.y==earlier.y);
+        wheel.wheel_delta=-120;
+        for(int i=0;i<12;++i)(void)ui_web_view_dispatch_input(view,&wheel);
+        CHECK(!ui_web_view_get_element_rect(view,"tail",&tail)&&tail.y+tail.height==220);
+    }
     ui_web_view_destroy(view);ui_light_web_backend_destroy(backend);ui_host_destroy(host);DestroyWindow(root);
     printf("wrapped chat text failures=%u\n",failures);return failures?1:0;
 }

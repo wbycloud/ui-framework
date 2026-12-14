@@ -70,6 +70,8 @@ struct ui_component {
     int backend_owned;
     ui_web_view_t *view;
     int visible, dirty, rendering, again, width, height, modal, focused;
+    ui_density_t density;
+    int fixed_row_height,comfortable;
     ui_dialog_layout_t dialog_layout;
     struct field_geometry { int height, width; ui_field_placement_t placement; } *field_geometry;
     ui_status_t presentation_status;
@@ -290,6 +292,7 @@ ui_status_t ui_component_register(ui_host_t *host,const ui_component_desc_t *d,u
         if(!copy_cell(&c->values[i],&v,&bytes)||!copy_cell(&c->drafts[i],&v,&bytes))goto failed;
     }
     c->desc.columns=c->columns;c->desc.fields=c->fields;c->generation=++host->component_generation;
+    c->fixed_row_height=d->row_height;
     c->visible=1;c->visible_count=20;c->column_count=d->column_count;c->desc.row_height=d->row_height?d->row_height:32;
     c->description_bytes=bytes;c->next=host->components;host->components=c;*out=c;return UI_STATUS_OK;
 failed:free_description(c);free(c);return status;
@@ -600,10 +603,18 @@ static int tree_seek(ui_component_t *c,component_page_t *p,uint64_t offset,int d
     }
     return 0;
 }
-static void render_rows(ui_component_t *c,ui_json_t *json,component_page_t *p,int depth,size_t *position)
+static void render_rows(ui_component_t *c,ui_json_t *json,component_page_t *p,size_t *ends,size_t *position)
 {
-    size_t i;(void)depth;if(!p)return;
-    if(c->desc.kind!=UI_COMPONENT_TREE){if(!p->batch)return;for(i=0;i<p->batch->row_count&&*position<c->visible_count;++i){if(*position)uj_add(json,",");json_row(c,json,&p->batch->rows[i],0,(*position)++);}return;}
+    size_t i;if(!p)return;
+    if(c->desc.kind!=UI_COMPONENT_TREE){
+        if(!p->batch)return;
+        for(i=0;i<p->batch->row_count&&*position<c->visible_count;++i){
+            if(*position)uj_add(json,",");
+            json_row(c,json,&p->batch->rows[i],0,(*position)++);
+            if(ends)ends[*position]=json->length;
+        }
+        return;
+    }
     for(i=0;i<c->visible_count;++i){component_page_t *target=NULL;uint64_t index;int level;
         if(!tree_seek(c,p,(c->buffered?(c->first>2?c->first-2:0):c->first)+i,0,&target,&index,&level))break;
         if(!target->batch||index<target->batch->first||index>=target->batch->first+target->batch->row_count){
@@ -612,6 +623,36 @@ static void render_rows(ui_component_t *c,ui_json_t *json,component_page_t *p,in
         }
         if(*position)uj_add(json,",");json_row(c,json,&target->batch->rows[(size_t)(index-target->batch->first)],level,(*position)++);
     }
+}
+/* A large built-in grid creates hundreds of nodes. Prepare its viewport and
+ * then populate bounded groups of complete rows. The original, complete JSON
+ * must fit before the first call. Only the final group publishes metrics. */
+static ui_status_t post_table(ui_component_t *c,ui_json_t *json,const ui_row_t *rows,
+                              const size_t *ends,size_t count,size_t group)
+{
+    ui_json_t part={0};
+    char saved=json->data[ends[0]];
+    json->data[ends[0]]=0;uj_add(&part,json->data);json->data[ends[0]]=saved;
+    for(size_t i=0;i<count;++i)
+        uj_fmt(&part,"%s{\"id\":\"%llu\"}",i?",":"",(unsigned long long)rows[i].id);
+    uj_add(&part,"],\"prepareTable\":true");uj_add(&part,json->data+ends[count]+1);
+#ifdef UI_FRAMEWORK_ENABLE_LIGHT_WEB
+    ui_light_table_batch(c->view,1);
+#endif
+    ui_status_t status=part.failed?UI_STATUS_LIMIT_EXCEEDED:ui_web_view_post_json(c->view,part.data);
+    for(size_t first=0;!status&&first<count;first+=group){
+        size_t end=first+group<count?first+group:count;
+        part.length=0;
+        uj_fmt(&part,"{\"first\":%zu,\"tableRows\":[",first);
+        saved=json->data[ends[end]];json->data[ends[end]]=0;
+        uj_add(&part,json->data+ends[first]+(first!=0));
+        json->data[ends[end]]=saved;uj_add(&part,"]}");
+        status=part.failed?UI_STATUS_LIMIT_EXCEEDED:ui_web_view_post_json(c->view,part.data);
+    }
+#ifdef UI_FRAMEWORK_ENABLE_LIGHT_WEB
+    ui_light_table_batch(c->view,0);
+#endif
+    free(part.data);return status;
 }
 static void render_component(ui_component_t *c)
 {
@@ -624,6 +665,7 @@ static void render_component(ui_component_t *c)
     uj_fmt(&json,"{\"kind\":%d,\"rowHeight\":%d,\"width\":%d,\"height\":%d,\"first\":\"%llu\",\"total\":\"%llu\",\"selected\":\"%llu\",\"title\":",
         c->desc.kind,c->desc.row_height,c->width,c->height,(unsigned long long)c->first,(unsigned long long)(c->desc.kind==UI_COMPONENT_TREE?tree_total(c):(root?root->total:0)),(unsigned long long)c->selected);
     uj_string(&json,c->desc.title);
+    uj_fmt(&json,",\"comfortable\":%s",c->comfortable?"true":"false");
     uj_fmt(&json,",\"preserveEditors\":%s",ui_inputs_component_action_bound(c->host,c,"edit")||ui_inputs_component_action_bound(c->host,c,"rename")?"true":"false");
     if(c->editor_accepted){uj_add(&json,",\"editorAccepted\":");uj_string(&json,c->editor_accepted);uj_add(&json,",\"editorText\":");uj_string(&json,c->editor_text);}
     component_language_json(c,&json);uj_add(&json,",\"selection\":[");for(i=0;i<c->selection_count;++i){if(i)uj_add(&json,",");uj_fmt(&json,"\"%llu\"",(unsigned long long)c->selection[i]);}
@@ -632,7 +674,14 @@ static void render_component(ui_component_t *c)
         uj_add(&json,"{\"id\":");uj_string(&json,c->columns[i].id);uj_add(&json,",\"title\":");uj_string(&json,c->columns[i].title);
         uj_fmt(&json,",\"width\":%d,\"kind\":%d,\"buffer\":%s}",c->columns[i].width,c->columns[i].kind,c->buffered&&i<c->first_column?"true":"false");}
     uj_add(&json,"],\"columnWidths\":[");for(i=0;i<c->desc.column_count;++i){if(i)uj_add(&json,",");uj_fmt(&json,"%d",c->columns[i].width);}
-    uj_fmt(&json,"],\"firstColumn\":%zu,\"visibleCount\":%zu,\"bufferStart\":%zu,\"buffered\":%s,\"rows\":[",c->first_column,c->visible_count,c->buffered?(size_t)(c->first<2?c->first:2):0,c->buffered?"true":"false");render_rows(c,&json,root,0,&position);uj_add(&json,"],\"fields\":[");
+    uj_fmt(&json,"],\"firstColumn\":%zu,\"visibleCount\":%zu,\"bufferStart\":%zu,\"buffered\":%s,\"rows\":[",c->first_column,c->visible_count,c->buffered?(size_t)(c->first<2?c->first:2):0,c->buffered?"true":"false");
+    size_t group=48/(1+c->column_count);
+    if(!group)group=1;
+    int staged=c->backend_owned&&c->desc.kind==UI_COMPONENT_TABLE&&root&&root->batch&&
+        root->batch->row_count>group&&c->visible_count>group&&c->visible_count<=COMPONENT_MAX_BATCH;
+    size_t *ends=staged?malloc((c->visible_count+1)*sizeof(*ends)):NULL;
+    if(ends)ends[0]=json.length;
+    render_rows(c,&json,root,ends,&position);uj_add(&json,"],\"fields\":[");
     for(i=0;i<c->desc.field_count;++i){const ui_field_desc_t *f=&c->fields[i];ui_image_info_t image={0};image.size=sizeof(image);if(i)uj_add(&json,",");
         uj_add(&json,"{\"id\":");uj_string(&json,f->id);uj_add(&json,",\"title\":");uj_string(&json,f->title);
         uj_add(&json,",\"unit\":");uj_string(&json,f->unit);uj_add(&json,",\"group\":");uj_string(&json,f->group);
@@ -651,9 +700,12 @@ static void render_component(ui_component_t *c)
      uj_fmt(&json,"],\"formActions\":%s",actions?"true":"false");}
     uj_fmt(&json,",\"capabilityForm\":%s,\"draftConflicts\":%zu",c->form?"true":"false",form_conflicts(c));
     uj_fmt(&json,",\"dark\":%s,\"loading\":%s,\"modal\":%s,\"visible\":%s,\"inputAllowed\":%s}",c->host->menu_dark?"true":"false",root&&root->pending?"true":"false",c->modal?"true":"false",c->visible?"true":"false",c->host->app_active&&!c->host->dispatch_blocked&&(!c->host->modal_component||c->host->modal_component==c)?"true":"false");
-    c->presentation_status=json.failed?UI_STATUS_LIMIT_EXCEEDED:ui_web_view_post_json(c->view,json.data);
+    if(json.failed)c->presentation_status=UI_STATUS_LIMIT_EXCEEDED;
+    else if(staged&&!ends)c->presentation_status=UI_STATUS_OUT_OF_MEMORY;
+    else if(ends)c->presentation_status=post_table(c,&json,root->batch->rows,ends,position,group);
+    else c->presentation_status=ui_web_view_post_json(c->view,json.data);
     if(c->presentation_status==UI_STATUS_OK)++c->presentation_revision;
-    free(json.data);release_previews(c,0);
+    free(ends);free(json.data);release_previews(c,0);
     c->rendering=0;ui_dispatch_leave(c->host);if(c->again){c->again=0;render_component(c);}
 }
 void ui_components_set_theme(ui_host_t *host,int dark)
@@ -672,6 +724,50 @@ static void invoke_component(ui_component_t *c,const char *command,const char *p
         (void)ui_host_invoke(c->host,command,params,"component");
 }
 #include "component_experience.inc"
+
+static void apply_density(ui_component_t *c)
+{
+    int comfortable=c->density==UI_DENSITY_FOLLOW_HOST?c->host->density:c->density==UI_DENSITY_COMFORTABLE;
+    if(comfortable==c->comfortable)return;
+    cancel_column_resize(c,0);
+    c->comfortable=comfortable;
+    if(!c->fixed_row_height){
+        c->desc.row_height=comfortable?36:32;
+        free_thumbs(c);
+    }
+    if(c->view&&c->desc.source)(void)fit_viewport(c,c->first,c->first_column,0,1);
+    render_component(c);
+}
+
+ui_status_t ui_host_get_density(const ui_host_t *host,ui_density_t *out)
+{
+    if(!ui_language_thread_ok(host)||!out)return UI_STATUS_INVALID_ARGUMENT;
+    *out=(ui_density_t)host->density;return UI_STATUS_OK;
+}
+
+ui_status_t ui_host_set_density(ui_host_t *host,ui_density_t density)
+{
+    if(!ui_language_thread_ok(host)||(density!=UI_DENSITY_COMPACT&&density!=UI_DENSITY_COMFORTABLE))
+        return UI_STATUS_INVALID_ARGUMENT;
+    if(host->density_changing||host->dispatch_blocked)return UI_STATUS_CANCELLED;
+    if(host->density==(int)density)return UI_STATUS_OK;
+    for(ui_component_t *c=host->components;c;c=c->next)
+        if(c->density==UI_DENSITY_FOLLOW_HOST&&c->rendering)return UI_STATUS_CANCELLED;
+    ui_dispatch_enter(host);host->density_changing=1;host->density=(int)density;
+    for(ui_component_t *c=host->components;c;c=c->next)
+        if(c->density==UI_DENSITY_FOLLOW_HOST)apply_density(c);
+    host->density_changing=0;ui_dispatch_leave(host);return UI_STATUS_OK;
+}
+
+ui_status_t ui_component_set_density(ui_component_t *c,ui_density_t density)
+{
+    if(!c||!ui_language_thread_ok(c->host)||density<UI_DENSITY_COMPACT||density>UI_DENSITY_FOLLOW_HOST)
+        return UI_STATUS_INVALID_ARGUMENT;
+    ui_host_t *host=c->host;
+    if(host->density_changing||host->dispatch_blocked||c->rendering)return UI_STATUS_CANCELLED;
+    ui_dispatch_enter(host);host->density_changing=1;c->density=density;
+    apply_density(c);host->density_changing=0;ui_dispatch_leave(host);return UI_STATUS_OK;
+}
 static void component_message(ui_web_view_t *view,const char *json,void *user)
 {
     ui_component_t *c=(ui_component_t *)user;char action[64],field[128],text[4096];uint64_t id;size_t i;

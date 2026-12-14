@@ -44,7 +44,12 @@ static DWORD WINAPI thumbnails(void *data)
     while(WaitForSingleObject(s->stop,10)==WAIT_TIMEOUT){ui_component_query_t q={0};int have=0;uint8_t pixels[16]={255,128,0,255,255,128,0,255,255,128,0,255,255,128,0,255};ui_thumbnail_result_t r={0};
         EnterCriticalSection(&s->lock);if(s->count){q=s->thumbnails[s->head];s->head=(s->head+1)%128;--s->count;have=1;}LeaveCriticalSection(&s->lock);if(!have)continue;
         r.size=sizeof(r);r.component_generation=q.component_generation;r.request_id=q.request_id;r.item_id=q.item_id;r.content_version=q.content_version;r.dpi=q.dpi;
-        r.rgba=(ui_rgba_desc_t){sizeof(r.rgba),2,2,8,16,pixels};(void)ui_workspace_post_thumbnail(s->context.workspace,s->context.instance_id,"tree",&r);
+        r.rgba=(ui_rgba_desc_t){sizeof(r.rgba),2,2,8,16,pixels};
+#ifdef UI_FIXTURE_P2
+        uint8_t series[24*24*4]={0};series_thumbnail(q.item_id,series);
+        r.rgba=(ui_rgba_desc_t){sizeof(r.rgba),24,24,96,sizeof(series),series};
+#endif
+        (void)ui_workspace_post_thumbnail(s->context.workspace,s->context.instance_id,"tree",&r);
     }InterlockedDecrement(&live_workers);
 #ifndef UI_FIXTURE_P2
     (void)ui_workspace_post_close_complete(s->context.workspace,s->context.instance_id,UI_APP_CLOSE_ALLOW);
@@ -117,12 +122,20 @@ static ui_status_t UI_APP_CALL create(const ui_app_context_t *context,void **out
     panel.id="viewport";status=ui_host_register_panel(context->host,&panel);if(status!=UI_STATUS_OK){fprintf(stderr,"fixture %d status %d\n",__LINE__,status);return status;}panel.id="form";panel.dock_region=UI_LAYOUT_REGION_RIGHT_SIDEBAR;status=ui_host_register_panel(context->host,&panel);if(status!=UI_STATUS_OK){fprintf(stderr,"fixture %d status %d\n",__LINE__,status);return status;}
     columns[0].size=columns[1].size=sizeof(columns[0]);columns[0].id="name";columns[0].title="Name";columns[0].kind=UI_VALUE_TEXT;columns[0].width=200;columns[1].id="value";columns[1].title="Value";columns[1].kind=UI_VALUE_NUMBER;columns[1].width=120;
     for(i=2;i<64;++i){snprintf(s->column_ids[i],sizeof(s->column_ids[i]),"c%zu",i);columns[i].size=sizeof(columns[i]);columns[i].id=s->column_ids[i];columns[i].title=s->column_ids[i];columns[i].kind=UI_VALUE_TEXT;columns[i].width=180;}
-    d.size=sizeof(d);d.web_backend=s->backend;d.id="table";d.title="Complete 100000 row source";d.kind=UI_COMPONENT_TABLE;d.columns=columns;d.column_count=64;d.source=source;d.user_data=s;d.commands.select="test.select";d.commands.edit="test.edit";d.sort_command="test.sort";d.selection_flags=UI_SELECTION_MULTIPLE;status=ui_component_register(context->host,&d,&s->table);if(status!=UI_STATUS_OK){fprintf(stderr,"fixture %d status %d\n",__LINE__,status);return status;}
+    /* The API10 stateful app binds protected table and form input to Light. */
+#ifndef UI_FIXTURE_P2
+    d.web_backend=s->backend;
+#endif
+    d.size=sizeof(d);d.id="table";d.title="Complete 100000 row source";d.kind=UI_COMPONENT_TABLE;d.columns=columns;d.column_count=64;d.source=source;d.user_data=s;d.commands.select="test.select";d.commands.edit="test.edit";d.sort_command="test.sort";d.selection_flags=UI_SELECTION_MULTIPLE;status=ui_component_register(context->host,&d,&s->table);if(status!=UI_STATUS_OK){fprintf(stderr,"fixture %d status %d\n",__LINE__,status);return status;}
     memset(&d,0,sizeof(d));d.size=sizeof(d);d.web_backend=s->backend;d.id="tree";d.title="Async tree thumbnails";d.kind=UI_COMPONENT_TREE;d.source=source;d.user_data=s;status=ui_component_register(context->host,&d,&s->tree);if(status!=UI_STATUS_OK){fprintf(stderr,"fixture %d status %d\n",__LINE__,status);return status;}
     fields[0].size=fields[1].size=fields[2].size=sizeof(fields[0]);fields[0].id="name";fields[0].title="Draft";fields[0].kind=UI_VALUE_TEXT;fields[1].id="mode";fields[1].title="Enum";fields[1].kind=UI_VALUE_ENUM;fields[1].options=options;fields[1].option_count=3;fields[2].id="color";fields[2].title="Color";fields[2].kind=UI_VALUE_COLOR;
-    memset(&d,0,sizeof(d));d.size=sizeof(d);d.web_backend=s->backend;d.id="form";d.kind=UI_COMPONENT_FORM;d.fields=fields;d.field_count=3;d.commands.submit="test.submit";status=ui_component_register(context->host,&d,&s->form);if(status!=UI_STATUS_OK){fprintf(stderr,"fixture %d status %d\n",__LINE__,status);return status;}
+    memset(&d,0,sizeof(d));
+#ifndef UI_FIXTURE_P2
+    d.web_backend=s->backend;
+#endif
+    d.size=sizeof(d);d.id="form";d.kind=UI_COMPONENT_FORM;d.fields=fields;d.field_count=3;d.commands.submit="test.submit";status=ui_component_register(context->host,&d,&s->form);if(status!=UI_STATUS_OK){fprintf(stderr,"fixture %d status %d\n",__LINE__,status);return status;}
     d.id="dialog";d.kind=UI_COMPONENT_DIALOG;d.commands.submit="test.modal.close";d.fields=fields;d.field_count=1;status=ui_component_register(context->host,&d,&s->dialog);if(status!=UI_STATUS_OK){fprintf(stderr,"fixture %d status %d\n",__LINE__,status);return status;}
-    fields[0].id="pixels";fields[0].title="Actual OSMesa frame";fields[0].kind=UI_VALUE_IMAGE;fields[0].flags=UI_VALUE_READONLY;d.id="viewport";d.kind=UI_COMPONENT_FORM;d.commands.submit=NULL;status=ui_component_register(context->host,&d,&s->viewport);if(status!=UI_STATUS_OK){fprintf(stderr,"fixture %d status %d\n",__LINE__,status);return status;}
+    fields[0].id="pixels";fields[0].title="Actual OSMesa frame";fields[0].kind=UI_VALUE_IMAGE;fields[0].flags=UI_VALUE_READONLY;d.web_backend=s->backend;d.id="viewport";d.kind=UI_COMPONENT_FORM;d.commands.submit=NULL;status=ui_component_register(context->host,&d,&s->viewport);if(status!=UI_STATUS_OK){fprintf(stderr,"fixture %d status %d\n",__LINE__,status);return status;}
     d.id="status";d.kind=UI_COMPONENT_STATUS;d.field_count=0;status=ui_component_register(context->host,&d,&s->status);if(status!=UI_STATUS_OK){fprintf(stderr,"fixture %d status %d\n",__LINE__,status);return status;}
     return GetEnvironmentVariableA("UI_API7_FAIL_CREATE",backend,sizeof(backend))?UI_STATUS_PLATFORM_ERROR:UI_STATUS_OK;
 }

@@ -9,8 +9,8 @@ $providerPath=(Resolve-Path -LiteralPath $Provider).Path
 $runPath=Join-Path $buildPath ('state-evidence-'+$Backend+'-'+[Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $runPath | Out-Null
 $executable=Join-Path $buildPath 'ui_stateful_components_test.exe'
-$package=Join-Path $buildPath 'stateful_components.uapp'
-$manifest=@{backend=$Backend;frameworkApi=9;provider=$providerPath;providerSha256=(Get-FileHash -LiteralPath $providerPath).Hash;executableSha256=(Get-FileHash -LiteralPath $executable).Hash;packageSha256=(Get-FileHash -LiteralPath $package).Hash;runtimeDllSha256=(Get-FileHash -LiteralPath (Join-Path $buildPath 'ui_framework.dll')).Hash;evidence=$runPath;startedUtc=[DateTime]::UtcNow.ToString('o');cases=@()}
+$package=Join-Path $buildPath 'p4-stateful_components.uapp'
+$manifest=@{backend=$Backend;frameworkApi=10;capabilityInput='isolated C2 fixture';provider=$providerPath;providerSha256=(Get-FileHash -LiteralPath $providerPath).Hash;executableSha256=(Get-FileHash -LiteralPath $executable).Hash;packageSha256=(Get-FileHash -LiteralPath $package).Hash;runtimeDllSha256=(Get-FileHash -LiteralPath (Join-Path $buildPath 'ui_framework_edit_test.dll')).Hash;evidence=$runPath;startedUtc=[DateTime]::UtcNow.ToString('o');cases=@()}
 $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $runPath 'manifest.json') -Encoding utf8
 function Run-Case([string]$profilePath,[string]$mode,[int]$dpi=96,[string]$label=$mode) {
     $case=@{label=$label;mode=$mode;dpi=$dpi;startedUtc=[DateTime]::UtcNow.ToString('o');status='running'}
@@ -18,9 +18,16 @@ function Run-Case([string]$profilePath,[string]$mode,[int]$dpi=96,[string]$label
     $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $runPath 'manifest.json') -Encoding utf8
     Write-Output "CASE_BEGIN label=$label mode=$mode dpi=$dpi utc=$($case.startedUtc) evidence=$runPath"
     $watch=[Diagnostics.Stopwatch]::StartNew()
-    & $executable $package $providerPath $Backend $profilePath $mode $dpi $label 2>&1 | Tee-Object -FilePath (Join-Path $runPath ($label+'.log'))
-    $case.exitCode=$LASTEXITCODE;$case.elapsedMs=$watch.ElapsedMilliseconds;$case.status='exited';$case.completedUtc=[DateTime]::UtcNow.ToString('o')
+    $arguments=@($package,$providerPath,$Backend,$profilePath,$mode,$dpi,$label) | ForEach-Object { '"'+$_+'"' }
+    $stdout=Join-Path $runPath ($label+'.stdout.log')
+    $stderr=Join-Path $runPath ($label+'.stderr.log')
+    $child=Start-Process -FilePath $executable -ArgumentList $arguments -RedirectStandardOutput $stdout -RedirectStandardError $stderr -NoNewWindow -PassThru
+    $case.pid=$child.Id
     $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $runPath 'manifest.json') -Encoding utf8
+    $child.WaitForExit()
+    $case.exitCode=$child.ExitCode;$case.elapsedMs=$watch.ElapsedMilliseconds;$case.status='exited';$case.completedUtc=[DateTime]::UtcNow.ToString('o')
+    $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $runPath 'manifest.json') -Encoding utf8
+    Get-Content -LiteralPath $stdout,$stderr -Encoding utf8 | Tee-Object -FilePath (Join-Path $runPath ($label+'.log'))
     Write-Output "CASE_END label=$label elapsedMs=$($case.elapsedMs) exit=$($case.exitCode)"
     if($case.exitCode -ne 0){throw "Actual state case failed: $label exit $($case.exitCode)"}
 }

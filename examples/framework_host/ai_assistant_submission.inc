@@ -96,6 +96,12 @@ static void ai_assistant_submit(host_window_t *s,host_action_t *a)
     }
 }
 
+static int ai_caption_visible(const ui_element_presentation_t *p,const char *text)
+{
+    return p->visible&&p->text_utf8&&!strcmp(p->text_utf8,text)&&!p->text_overflow&&
+        p->rect.width>0&&p->rect.height>0&&p->clip.width==p->rect.width&&p->clip.height==p->rect.height;
+}
+
 static ui_status_t ai_assistant_native_submit(void *data)
 {
     host_window_t *s=data;
@@ -128,16 +134,18 @@ static ui_status_t ai_assistant_native_submit(void *data)
     int with_context=0;
     if(revise)strcpy_s(caption,sizeof(caption),assistant_revision_caption);
     else with_context=ai_composer_scope(s,&context,caption);
-    char history[64]="[]",params[96];
-    if(!revise&&!with_context&&!caption[0])ai_chat_pair(s,history);
-    if(strcmp(history,"[]"))strcpy_s(caption,sizeof(caption),"引用上一轮文字问答");
+    char history[128]="[]",params[160];
+    if(!revise&&!with_context)ai_chat_quote(s,history,caption);
     r->message="发送范围已变化。请核对当前对象，本次消息仍在输入框。";
     char proof[65];
     if(context.ambiguous||!ai_context_proof(&context,proof)||ui_web_view_get_presentation(s->view,"ai-object-proof",&p)||strcmp(p.text_utf8,proof))goto done;
     if(ui_web_view_get_presentation(s->view,"ai-turn-proof",&p)||strcmp(p.text_utf8,history))goto done;
     if(s->view->input_instance!=ui_workspace_active(s->workspace)||
        ui_web_view_get_presentation(s->view,"ai-native-scope",&p)||
-       (caption[0]?(!p.visible||!p.text_utf8||strcmp(p.text_utf8,caption)):p.visible))goto done;
+       (caption[0]?(!p.text_utf8||strcmp(p.text_utf8,caption)):p.visible))goto done;
+    if(caption[0]&&!ai_caption_visible(&p,caption)){
+        r->message="请展开窗口，核对完整的发送范围后再试。本次消息仍在输入框。";goto done;
+    }
     if(ui_web_view_get_presentation(s->view,"ai-work-proof",&p)||!p.text_utf8||
        strcmp(p.text_utf8,context.include_adopted?context.adopted_source:"none"))goto done;
     if(revise&&!ai_assistant_draft_displayed(s))goto done;
@@ -145,7 +153,7 @@ static ui_status_t ai_assistant_native_submit(void *data)
         assistant_attachment_t *f=&s->ai_attachments[i];char id[40],attachment_caption[400];
         snprintf(id,sizeof(id),"ai-attachment-label-%u",i);
         snprintf(attachment_caption,sizeof(attachment_caption),"附件 · %s",f->name);
-        if(ui_web_view_get_presentation(s->view,id,&p)||!p.visible||!p.text_utf8||strcmp(p.text_utf8,attachment_caption)){
+        if(ui_web_view_get_presentation(s->view,id,&p)||!ai_caption_visible(&p,attachment_caption)){
             r->message="附件显示已变化。请核对附件，本次消息仍在输入框。";goto done;
         }
     }

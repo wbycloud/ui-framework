@@ -75,7 +75,9 @@ static void ai_panel_json(host_window_t *s,json_buffer_t *json)
     ui_ai_service_state_t state={0};char *run=NULL;state.size=sizeof(state);state.version=1;
     json_append(json,",\"ai\":{");json_format(json,"\"enabled\":%s",s->ai?"true":"false");
     if(s->ai&&ui_ai_service_get_state(s->ai,&state)==UI_STATUS_OK){
-        json_format(json,",\"phase\":%d,\"queued\":%u,\"worker\":%u",state.phase,state.queued,state.worker_alive);json_append(json,",\"conversation\":");json_string(json,state.conversation_id);
+        /* The worker can retire between two layout passes. Its lifetime is
+           observable via the service API and never part of the displayed task. */
+        json_format(json,",\"phase\":%d,\"queued\":%u",state.phase,state.queued);json_append(json,",\"conversation\":");json_string(json,state.conversation_id);
         json_append(json,",\"active\":");json_string(json,state.active_run_id);json_append(json,",\"storageError\":");json_string(json,state.error);
         if(s->ai_run[0])(void)ui_ai_get_run(s->ai,s->ai_run,&run);
     }

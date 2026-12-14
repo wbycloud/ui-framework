@@ -121,6 +121,23 @@ typedef struct ui_thumbnail_result {
 /* UI-thread. Copied description. Host owns component; unregister invalidates
  * pointer. Unregister during callbacks is rejected; defer until return. */
 UI_API ui_status_t ui_component_register(ui_host_t *, const ui_component_desc_t *, ui_component_t **);
+
+/* UI thread. Existing hosts and components start compact (32 DIP rows, 28 DIP
+ * controls). A component opts into the host preference with FOLLOW_HOST, or
+ * selects a fixed density. An explicit desc.row_height always wins. Changing
+ * density can synchronously requery a mounted source. Recursive changes and
+ * changes during shutdown are cancelled. No state is written to disk. */
+typedef enum ui_density {
+    UI_DENSITY_COMPACT = 0,
+    UI_DENSITY_COMFORTABLE = 1, /* 36 DIP rows, 32 DIP controls */
+    UI_DENSITY_FOLLOW_HOST = 2  /* components only */
+} ui_density_t;
+UI_API ui_status_t ui_host_get_density(const ui_host_t *, ui_density_t *);
+UI_API ui_status_t ui_host_set_density(ui_host_t *, ui_density_t);
+UI_API ui_status_t ui_component_set_density(ui_component_t *, ui_density_t);
+/* UI thread. Sets the initial host density for future instances only, before
+ * their create/mount callbacks issue data and thumbnail requests. */
+UI_API ui_status_t ui_workspace_set_default_density(ui_workspace_t *, ui_density_t);
 UI_API ui_status_t ui_component_unregister(ui_component_t *);
 UI_API ui_component_t *ui_component_find(ui_host_t *, const char *);
 UI_API ui_status_t ui_component_mount(ui_component_t *, ui_content_slot_t *);

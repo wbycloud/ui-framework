@@ -381,7 +381,7 @@ static void check_presented_content(host_window_t *h,ui_host_t *host,const wchar
             if((live[pos]&0xffffffu)!=pixel){++different;if(i==2&&x>=body.left&&x<body.right&&y>=body.top&&y<body.bottom)++body_difference;}
         }
         if(i==0)CHECK(black>500&&white>500);
-        if(i==1)CHECK(orange>100);
+        if(i==1){printf("THUMB %ls orange=%u\n",label,orange);CHECK(orange>100);}
         printf("PAINT %ls %s changed=%u\n",label,panes[i]?panes[i]:"table",different);
         if(i==2)printf("PROPERTY %ls body=%u chrome=%u\n",label,body_difference,different-body_difference);
         CHECK(different==0);
@@ -577,6 +577,8 @@ static void right_sidebar_drag(host_window_t *h,ui_host_t *host)
                 while(PeekMessageW(&message,h->hwnd,HOST_REFRESH_MESSAGE,HOST_REFRESH_MESSAGE,PM_REMOVE))DispatchMessageW(&message);
             }
             QueryPerformanceCounter(&t2);input+=t1.QuadPart-t0.QuadPart;present+=t2.QuadPart-t1.QuadPart;
+            printf("RAIL dark=%d move=%zu input=%.3f publish=%.3f\n",dark,i,
+                1000.*(t1.QuadPart-t0.QuadPart)/frequency.QuadPart,1000.*(t2.QuadPart-t1.QuadPart)/frequency.QuadPart);
             CHECK(GetCapture()==owner&&ui_host_get_rect(host,UI_LAYOUT_REGION_RIGHT_SIDEBAR,&side)==UI_STATUS_OK&&side.width==width);
             if(i==3)check_presented_content(h,host,dark?L"right-track-dark":L"right-track-light");
             if(i==4)check_presented_content(h,host,dark?L"right-live-dark-out":L"right-live-light-out");
@@ -597,17 +599,228 @@ static void right_sidebar_drag(host_window_t *h,ui_host_t *host)
     right_table_range(h,host);
 }
 
+/* Sample changes on the real Light child surface, not an offline re-render.
+ * Keep input local to this fixture, including the press and cancelled release. */
+static void welcome_feedback(host_window_t *h)
+{
+    ui_element_presentation_t p={0};p.size=sizeof(p);
+    layout(h);dispatch_pending();
+    CHECK(!ui_web_view_get_presentation(h->view,"empty-chat",&p)&&p.visible&&p.enabled&&
+          p.rect.width==p.clip.width&&p.rect.height==p.clip.height);
+    if(ui_web_view_get_presentation(h->view,"empty-open",&p)||!p.visible){CHECK(0&&"welcome");return;}
+    LARGE_INTEGER hz,start,now,prev;
+    QueryPerformanceFrequency(&hz);
+    int x=p.rect.x+12,y=p.rect.y+p.rect.height/2;
+    int px=MulDiv(x,h->dpi,96),py=MulDiv(y,h->dpi,96);
+    HDC dc=GetDC(h->web_hwnd);CHECK(dc);if(!dc)return;
+    COLORREF idle=h->dark?RGB(137,174,221):RGB(70,108,154),hot=h->dark?RGB(161,193,231):RGB(56,90,132);
+    COLORREF last=GetPixel(dc,px,py);
+    CHECK(last==idle);
+    ui_input_event_t e={0};e.size=sizeof(e);e.kind=UI_INPUT_POINTER_MOVE;
+    for(int pass=0;pass<6;++pass){
+        e.x=pass%2?2:x;e.y=pass%2?70:y;
+        COLORREF target=pass%2?idle:hot;
+        QueryPerformanceCounter(&start);prev=start;
+        CHECK(!ui_web_view_dispatch_input(h->view,&e));
+        ULONGLONG until=GetTickCount64()+500;
+        do{
+            /* Only this subtest drives the pointer through dispatch_input().
+               Showing the fixture may also queue the physical cursor position. */
+            MSG message;
+            while(PeekMessageW(&message,NULL,0,0,PM_REMOVE)){
+                if(message.hwnd==h->web_hwnd&&(message.message==WM_MOUSEMOVE||message.message==WM_MOUSELEAVE)){
+                    printf("SYSTEM_POINTER pass=%d message=%u coordinates=%ld,%ld\n",pass,message.message,
+                        (LONG)(short)LOWORD(message.lParam),(LONG)(short)HIWORD(message.lParam));
+                    continue;
+                }
+                if(message.message!=WM_QUIT){TranslateMessage(&message);DispatchMessageW(&message);}
+            }
+            COLORREF color=GetPixel(dc,px,py);
+            if(color!=last){
+                QueryPerformanceCounter(&now);
+                printf("HOVER pass=%d interval=%.3f elapsed=%.3f color=%06lx\n",pass,
+                       1000.*(now.QuadPart-prev.QuadPart)/hz.QuadPart,1000.*(now.QuadPart-start.QuadPart)/hz.QuadPart,color);
+                prev=now;last=color;
+            }
+            if(last==target)break;
+            MsgWaitForMultipleObjectsEx(0,NULL,8,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
+        }while(GetTickCount64()<until);
+        CHECK(last==target);
+    }
+    e.kind=UI_INPUT_POINTER_DOWN;e.x=x;e.y=y;e.pointer_button=1;
+    CHECK(!ui_web_view_dispatch_input(h->view,&e));UpdateWindow(h->web_hwnd);
+    COLORREF down=GetPixel(dc,px,py);
+    printf("PRESS first=%06lx motion=%d\n",down,ui_window_motion_enabled());
+    CHECK(down==(h->dark?RGB(117,154,200):RGB(45,76,114)));
+    e.kind=UI_INPUT_POINTER_UP;e.x=2;e.y=70;
+    CHECK(!ui_web_view_dispatch_input(h->view,&e));
+    ReleaseDC(h->web_hwnd,dc);
+}
+
+/* Optional evidence run. Copy only the fixture client. Disk writes happen
+ * after the slide and are excluded from the regular timing run. */
+static int wait_drawer(host_window_t *h,int pause_midway)
+{
+    ULONGLONG until=GetTickCount64()+1500,previous=ui_motion_ms();
+    unsigned frames=0;int last=h->drawer.width;
+    enum { MAX_SHOTS=32 };
+    HBITMAP shots[MAX_SHOTS]={0};uint32_t *pixels[MAX_SHOTS]={0};
+    RECT client[MAX_SHOTS]={{0}};ULONGLONG stamp[MAX_SHOTS]={0};
+    int capture=!pause_midway&&GetEnvironmentVariableW(L"UI_SIDEBAR_CAPTURE",NULL,0)>1;
+    unsigned count=0;
+    if(capture){
+        shots[0]=presented_frame(h->hwnd,&client[0],&pixels[0]);
+        stamp[count++]=ui_motion_ms();
+    }
+    while(h->drawer.running&&GetTickCount64()<until){
+        CHECK(!assistant_visible(h));
+        dispatch_pending();
+        if(last!=h->drawer.width){
+            ULONGLONG now=ui_motion_ms();
+            printf("DRAWER frame=%u interval=%llu position=%d workspace=%d\n",++frames,now-previous,
+                h->drawer.width,h->workspace_rect.x);
+            previous=now;
+            if(capture&&count<MAX_SHOTS){
+                shots[count]=presented_frame(h->hwnd,&client[count],&pixels[count]);
+                stamp[count++]=ui_motion_ms();
+            }
+            CHECK(h->assistant_expanded>0?h->drawer.width>last:h->drawer.width<last);
+            if(h->drawer.running)CHECK(h->workspace_rect.x==0);
+            last=h->drawer.width;
+            if(pause_midway&&h->drawer.running)return last;
+        }
+        if(h->drawer.running)MsgWaitForMultipleObjectsEx(0,NULL,12,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
+    }
+    CHECK(!h->drawer.running);
+    if(capture&&count<MAX_SHOTS){
+        dispatch_pending();
+        shots[count]=presented_frame(h->hwnd,&client[count],&pixels[count]);
+        stamp[count++]=ui_motion_ms();
+    }
+    for(unsigned k=0;k<count;++k){
+        wchar_t name[72];swprintf_s(name,72,L"%ls-%02u-%04llu",h->assistant_expanded>0?L"open":
+            h->drawer.from==drawer_extent(h)?L"close":L"reverse",k,stamp[k]-stamp[0]);
+        CHECK(shots[k]);if(shots[k]){save_drag_frame(name,client[k],pixels[k]);DeleteObject(shots[k]);}
+    }
+    return 0;
+}
+
+static int density_visible(ui_component_t *table,int height)
+{
+    ULONGLONG until=GetTickCount64()+2000;
+    ui_element_presentation_t p={0};p.size=sizeof(p);
+    do {
+        dispatch_pending();
+        if(ui_component_get_presentation(table,"cell-9007199254741000-name",&p)==UI_STATUS_OK&&
+           p.visible&&p.rect.height==height)return 1;
+        MsgWaitForMultipleObjectsEx(0,NULL,10,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
+    }while(GetTickCount64()<until);
+    fprintf(stderr,"density expected=%d visible=%d height=%d\n",height,p.visible,p.rect.height);return 0;
+}
+
+static void drawer_shortcut(host_window_t *h,HWND source)
+{
+    /* Keyboard state belongs to this isolated test thread. No global input. */
+    BYTE saved[256],keys[256]={0};MSG m={0};
+    if(!GetKeyboardState(saved)){CHECK(0);return;}
+    keys[VK_SHIFT]=keys[VK_CONTROL]=0x80;
+    m.hwnd=source;m.message=WM_KEYDOWN;m.wParam='J';
+    CHECK(SetKeyboardState(keys));
+    CHECK(host_menu_key(h,&m));int expanded=h->assistant_expanded;
+    m.lParam=1L<<30;CHECK(host_menu_key(h,&m)&&h->assistant_expanded==expanded);
+    m.message=WM_KEYUP;CHECK(host_menu_key(h,&m));
+    CHECK(SetKeyboardState(saved));
+}
+
+/* The trailing column is narrower on screen than its saved width. DOM text
+ * alone cannot tell whether a right-aligned value is visible to the user. */
+static void visible_number(host_window_t *h,ui_host_t *host,ui_component_t *table)
+{
+    ui_element_presentation_t p={0};ui_rect_t content={0},frame={0};p.size=sizeof(p);
+    RECT bounds,visible;uint32_t *live=NULL;unsigned ink=0;
+    CHECK(ui_shell_get_slot_state(ui_host_get_shell(host),NULL,&frame,&content,NULL,NULL)==UI_STATUS_OK);
+    CHECK(!ui_component_get_presentation(table,"cell-9007199254741000-value",&p)&&p.visible&&
+          p.text_utf8&&!strcmp(p.text_utf8,"42")&&p.clip.width>40&&p.clip.width<p.rect.width);
+    ui_rect_t cell={content.x+p.clip.x,content.y+p.clip.y,p.clip.width,p.clip.height};
+    RECT region=on_screen((HWND)host->native_parent,cell,(int)h->dpi);
+    MapWindowPoints(NULL,h->hwnd,(POINT *)&region,2);
+    (void)DwmFlush();HBITMAP bitmap=presented_frame(h->hwnd,&bounds,&live);
+    CHECK(bitmap&&IntersectRect(&visible,&region,&bounds));
+    if(bitmap){
+        if(IntersectRect(&visible,&region,&bounds)){
+            int right=visible.right-MulDiv(4,(int)h->dpi,96);
+            int left=right-MulDiv(26,(int)h->dpi,96);
+            if(left<visible.left)left=visible.left;
+            for(LONG y=visible.top+3;y<visible.bottom-3;y++)for(int x=left;x<right;x++){
+                uint32_t rgb=live[(size_t)y*bounds.right+x];
+                ink+=((rgb>>8)&255)<145;
+            }
+        }
+        DeleteObject(bitmap);
+    }
+    printf("Visible numeric text column=%d clip=%d at=%ld,%ld ink=%u\n",p.rect.width,p.clip.width,region.left,region.top,ink);
+    CHECK(ink>8);
+}
+
+static void drawer_cycle(host_window_t *h,ui_host_t *host)
+{
+    ui_rect_t frame={0},input={0},wide={0};HRGN area=CreateRectRgn(0,0,0,0);
+    CHECK(h->ai_general&&h->ai_unified&&area);
+    MoveWindow(h->hwnd,12,18,1250,810,TRUE);dispatch_pending();
+    ui_component_t *table=ui_component_find(host,"table");ui_component_state_t state={0};
+    ui_density_t density;state.size=sizeof(state);
+    CHECK(ui_workspace_set_default_density(h->workspace,UI_DENSITY_FOLLOW_HOST)==UI_STATUS_INVALID_ARGUMENT);
+    CHECK(ui_host_get_density(host,&density)==UI_STATUS_OK&&density==UI_DENSITY_COMFORTABLE);
+    CHECK(table&&density_visible(table,36));
+    CHECK(ui_component_select(table,9007199254741000ULL)==UI_STATUS_OK);
+    host_action_t toggle={0};toggle.action="density";process_action(h,&toggle);
+    CHECK(h->compact_controls&&density_visible(table,32));
+    process_action(h,&toggle);CHECK(!h->compact_controls&&density_visible(table,36));
+    CHECK(ui_component_get_state(table,&state)==UI_STATUS_OK&&state.total_count==100000&&
+          state.selected_id==9007199254741000ULL&&state.first==0);
+    HWND parent=(HWND)host->native_parent;SetActiveWindow(h->hwnd);SetFocus(parent);
+    CHECK(GetFocus()==parent);
+    wide=h->workspace_rect;
+    drawer_shortcut(h,parent);
+    if(h->drawer.running){
+        int mid=wait_drawer(h,1);CHECK(mid>0&&mid<380);
+        toggle_assistant(h);CHECK(h->drawer.from==mid);
+        wait_drawer(h,0);CHECK(!assistant_visible(h)&&!memcmp(&wide,&h->workspace_rect,sizeof(wide)));
+        toggle_assistant(h);
+    }
+    wait_drawer(h,0);CHECK(assistant_visible(h));
+    CHECK(GetFocus()==h->web_hwnd);
+    ui_element_presentation_t focus={0};focus.size=sizeof(focus);
+    CHECK(!ui_web_view_get_presentation(h->view,"ai-input",&focus)&&focus.visible&&focus.focused);
+    CHECK(!ui_web_view_get_element_rect(h->view,"assistant",&frame)&&frame.x==0&&frame.width==380);
+    CHECK(h->workspace_rect.x==380&&h->workspace_rect.width+380==wide.width);
+    visible_number(h,host,table);
+    MoveWindow(h->hwnd,12,18,480,810,TRUE);dispatch_pending();
+    CHECK(!ui_web_view_get_element_rect(h->view,"assistant",&frame)&&frame.x==0&&frame.width==h->workspace_rect.width);
+    CHECK(h->workspace_rect.x==0&&!ui_web_view_get_element_rect(h->view,"ai-input",&input)&&input.width>0);
+    CHECK(GetWindowRgn(h->web_hwnd,area)!=ERROR&&PtInRegion(area,10,200)&&PtInRegion(area,300,200));
+    drawer_shortcut(h,h->web_hwnd);wait_drawer(h,0);
+    CHECK(GetFocus()==parent);
+    CHECK(!assistant_visible(h)&&h->workspace_rect.x==0&&h->workspace_rect.width==frame.width);
+    MoveWindow(h->hwnd,12,18,1250,810,TRUE);dispatch_pending();
+    CHECK(!memcmp(&wide,&h->workspace_rect,sizeof(wide)));
+    DeleteObject(area);
+}
+
 static void sample_docking(const wchar_t *package,const wchar_t *mode)
 {
     host_window_t h={0};ui_app_instance_info_t info={0};ui_rect_t right={0},left={0},main_area={0},frame,anchor={0},preview;
     ui_panel_layout_t a={0},b={0};ui_layout_region_t region;ui_shell_t *shell;
+    if(mode&&!wcscmp(mode,L"--drawer"))h.ai_unified=1;
     HWND root=create_host(&h,GetModuleHandleW(NULL));CHECK(root);if(!root)return;
     ShowWindow(root,SW_SHOWNOACTIVATE);MoveWindow(root,12,18,2560,810,TRUE);
+    if(mode&&!wcscmp(mode,L"--drawer"))welcome_feedback(&h);
     open_path(&h,package);layout(&h);dispatch_pending();
     if(!get_instance(&h,ui_workspace_active(h.workspace),&info)){CHECK(0&&"Stateful Components must be mounted");goto close_sample;}
     shell=ui_host_get_shell(info.host);
     if(mode){
-        if(!wcscmp(mode,L"--handles"))sidebar_handles(&h,info.host);
+        if(!wcscmp(mode,L"--drawer"))drawer_cycle(&h,info.host);
+        else if(!wcscmp(mode,L"--handles"))sidebar_handles(&h,info.host);
         else if(!wcscmp(mode,L"--right-live"))right_sidebar_drag(&h,info.host);
         else sidebar_repaint(&h,info.host);
         goto close_sample;
@@ -727,11 +940,12 @@ int wmain(int argc,wchar_t **argv)
        swprintf_s(db,MAX_PATH,L"%ls\\motion.sqlite",dir)<0)return 2;
     if(!SetEnvironmentVariableW(L"UI_AI_DB_PATH",db))return 2;
     SetEnvironmentVariableW(L"UI_AI_PROFILE_PATH",NULL);SetEnvironmentVariableW(L"UI_AI_PROFILE_ID",NULL);
-    if(!SetEnvironmentVariableW(L"UI_AI_GENERAL_ASSISTANT",argc==4&&!wcscmp(argv[3],L"--right-live")?L"1":NULL)&&GetLastError()!=ERROR_ENVVAR_NOT_FOUND)return 2;
+    int drawer=argc==4&&!wcscmp(argv[3],L"--drawer");
+    if(!SetEnvironmentVariableW(L"UI_AI_GENERAL_ASSISTANT",argc==4&&(drawer||!wcscmp(argv[3],L"--right-live"))?L"1":NULL)&&GetLastError()!=ERROR_ENVVAR_NOT_FOUND)return 2;
     SetEnvironmentVariableW(L"UI_AI_BR2_POLICY",NULL);
     SetEnvironmentVariableW(L"UI_AI_RPC_POLICY",NULL);SetEnvironmentVariableW(L"UI_AI_BATCH_POLICY",NULL);
     if(FAILED(CoInitializeEx(NULL,COINIT_APARTMENTTHREADED))||ui_framework_initialize()!=UI_STATUS_OK)return 2;
-    if(argc==3||(argc==4&&(!wcscmp(argv[3],L"--handles")||!wcscmp(argv[3],L"--repaint")||!wcscmp(argv[3],L"--right-live")))){
+    if(argc==3||drawer||(argc==4&&(!wcscmp(argv[3],L"--handles")||!wcscmp(argv[3],L"--repaint")||!wcscmp(argv[3],L"--right-live")))){
         wchar_t lock_path[MAX_PATH];swprintf_s(lock_path,MAX_PATH,L"%ls\\profile-A.lock",dir);
         if(!SetEnvironmentVariableW(L"UI_STATE_EXAMPLE_HOME",dir)||!SetEnvironmentVariableW(L"UI_STATE_EXAMPLE_PROFILE",L"A")||
            !SetEnvironmentVariableW(L"UI_API7_BACKEND",L"light")||!SetEnvironmentVariableW(L"UI_API7_OSMESA_DLL",argv[2]))return 2;

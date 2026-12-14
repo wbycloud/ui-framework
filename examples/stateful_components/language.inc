@@ -9,13 +9,14 @@ static ui_status_t prepare_language(state_app_t *s,ui_host_t *host)
 static void refresh_language(state_app_t *s)
 {
     ui_host_t *host=s->scene->context.host;
-    struct caption {const char *id,*en,*zh;} panels[]={ {"tree","Items","项目树"},{"viewport","GL viewport","GL 视口"},{"form","Properties","属性"}};
+    struct caption {const char *id,*en,*zh;} panels[]={ {"tree","Items","项目树"},{"viewport","OpenGL","OpenGL"},{"form","Properties","属性"}};
     for(size_t i=0;i<3;++i)(void)ui_host_set_title(host,UI_TEXT_PANEL,panels[i].id,app_text(s,panels[i].en,panels[i].zh));
-    (void)ui_component_set_title(s->scene->tree,app_text(s,"Items and asynchronous images","项目与异步图片"));
-    (void)ui_component_set_title(s->scene->table,app_text(s,"Complete 100000 row source","完整十万行数据源"));
+    (void)ui_component_set_title(s->scene->tree,"");
+    (void)ui_component_set_title(s->scene->table,app_text(s,"Data table","数据表"));
     (void)ui_component_set_column_title(s->scene->table,"name",app_text(s,"Name","名称"));
     (void)ui_component_set_column_title(s->scene->table,"value",app_text(s,"Value","数值"));
-    (void)ui_component_set_title(s->scene->form,app_text(s,"Properties","属性"));
+    /* The containing panel already supplies the translated heading. */
+    (void)ui_component_set_title(s->scene->form,"");
     (void)ui_component_set_title(s->scene->dialog,app_text(s,"Edit properties","编辑属性"));
     const char *labels[]={app_text(s,"Low","低"),app_text(s,"Medium","中"),app_text(s,"High","高")};
     struct caption fields[]={ {"name","Draft","草稿"},{"mode","Quality","质量"},{"color","RGBA color","RGBA 颜色"}};
@@ -24,7 +25,7 @@ static void refresh_language(state_app_t *s)
         if(i==1){text.option_labels=labels;text.option_count=3;}(void)ui_component_set_field_text(s->scene->form,&text);
         if(i==0)(void)ui_component_set_field_text(s->scene->dialog,&text);
     }
-    ui_field_text_t pixels={0};pixels.size=sizeof(pixels);pixels.id="pixels";pixels.title=app_text(s,"Actual OSMesa frame","实际 OSMesa 帧");(void)ui_component_set_field_text(s->scene->viewport,&pixels);
+    ui_field_text_t pixels={0};pixels.size=sizeof(pixels);pixels.id="pixels";pixels.title=app_text(s,"OSMesa preview","OSMesa 预览");(void)ui_component_set_field_text(s->scene->viewport,&pixels);
     struct caption commands[]={ {"state.save","Save interface state","保存界面状态"},{"state.load","Reload interface state","恢复界面状态"},{"state.reset-column","Reset Name width","重置名称列宽"},{"state.reset","Reset widths and layout","重置列宽与布局"},
         {"language.zh","Simplified Chinese","简体中文"},{"language.en","English","English"},{"state.title","Use draft as tab title","用草稿更新标签标题"},{"state.theme-system","Follow system theme","跟随系统主题"}};
     for(size_t i=0;i<8;++i){const char *text=app_text(s,commands[i].en,commands[i].zh);(void)ui_host_set_title(host,UI_TEXT_COMMAND,commands[i].id,text);(void)ui_host_set_title(host,UI_TEXT_MENU_ITEM,commands[i].id,text);}

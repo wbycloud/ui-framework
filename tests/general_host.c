@@ -7,6 +7,7 @@
 #include "ai_edit_fixture_control.h"
 #include "ui_framework/app_data.h"
 #include "general_test_wire.h"
+#include "assistant_capture.inc"
 #include <wincrypt.h>
 __declspec(dllimport) ui_status_t ui_ai_graph_fixture_light(ui_ai_service_t *,ui_web_view_t *,const char *);
 __declspec(dllimport) void ui_ai_graph_fixture(ui_ai_service_t *,int,int);
@@ -172,10 +173,50 @@ static void host_graph_handoff(host_window_t *s,uint64_t instance)
 }
 
 #include "general_daily_release.inc"
+static int host_wait_new_chat(host_window_t *s)
+{
+    ui_element_presentation_t p={0};
+    DWORD start=GetTickCount();
+    p.size=sizeof(p);
+    do{
+        pump(s);
+        if(!ui_web_view_get_presentation(s->view,"ai-chat-new",&p)&&p.visible&&p.enabled)return 1;
+    }while(GetTickCount()-start<5000);
+    return 0;
+}
+
 #include "assistant_operation.inc"
 #include "assistant_visual.inc"
+#include "assistant_passage.inc"
+#include "assistant_palette.inc"
+#include "assistant_external.inc"
+#include "assistant_embedded.inc"
 
-static int host_unified_chat(host_window_t *s)
+static int host_pricing(host_window_t *s,const wchar_t *folder,int ready)
+{
+    const char *mock[]={"这是一条离线回复。"};
+    s->ai_unified=1;
+    CHECK(visual_fixture_responses(s,mock,1,0));schedule_refresh(s);pump(s);
+    fprintf(stderr,"Price loaded=%d expected=%d\n",s->ai_price_ready,ready);
+    CHECK(s->ai_price_ready==ready);
+    if(!ready)CHECK(host_daily_visible(s,"ai-composer-hint","计价")&&host_daily_visible(s,"ai-model-propose","仅存本地"));
+    CHECK(visual_fixture_send(s,"请回复本条。"));
+    CHECK(model_wait(s,ready?"\"outcome\":\"completed\"":"\"outcome\":\"failed\"")&&host_daily_idle(s));
+    CHECK(s->ai->model_config->requests==(unsigned)ready);
+    /* The local manifest advances model_calls before the transmission gate. */
+    if(!ready){
+        CHECK(model_wait(s,"\"remote_delivery\":\"not_sent\"")&&model_wait(s,"\"model_calls\":1"));
+        CHECK(host_general_wait(s,"\"requests_reserved\":0")&&host_general_wait(s,"\"price_ready\":false"));
+        DWORD start=GetTickCount();
+        while(!host_daily_visible(s,"ai-current-message-status","未发送")&&GetTickCount()-start<5000)pump(s);
+        CHECK(host_daily_visible(s,"ai-current-message-status","已保存到本地"));
+    }else CHECK(host_general_wait(s,"\"requests_reserved\":1"));
+    capture_page(s,folder,L"price-state");
+    CHECK(close_host(s));
+    return failures?1:0;
+}
+
+static int host_unified_chat(host_window_t *s,const wchar_t *folder)
 {
     const char *question="兔子的耳朵怎么画？",*answer="先画耳廓，再画内侧。";
     s->ai_unified=1;
@@ -215,15 +256,58 @@ static int host_unified_chat(host_window_t *s)
             yyjson_equals_str(yyjson_obj_get(yyjson_arr_get(input,1),"content"),answer)&&
             yyjson_equals_str(yyjson_obj_get(yyjson_arr_get(input,2),"content"),follow));
         yyjson_doc_free(req);
+        const char *third="第一次提到的第二步是什么？";
+        start=GetTickCount();
+        while(!host_daily_visible(s,"ai-native-scope","引用最近 2 轮文字问答")&&GetTickCount()-start<5000)pump(s);
+        CHECK(host_daily_visible(s,"ai-native-scope","引用最近 2 轮文字问答"));
+        CHECK(visual_fixture_responses(s,responses,1,0)&&visual_fixture_send(s,third)&&
+            model_wait(s,"\"outcome\":\"completed\"")&&host_daily_idle(s));
+        req=host_daily_json(s->ai->model_config->fixture_body);root=yyjson_doc_get_root(req);
+        input=yyjson_obj_get(root,"input");
+        fprintf(stderr,"Third plain turn input=%zu tools=%zu\n",yyjson_arr_size(input),yyjson_arr_size(yyjson_obj_get(root,"tools")));
+        CHECK(yyjson_arr_size(input)==5&&yyjson_arr_size(yyjson_obj_get(root,"tools"))==0&&
+            yyjson_equals_str(yyjson_obj_get(yyjson_arr_get(input,0),"content"),question)&&
+            yyjson_equals_str(yyjson_obj_get(yyjson_arr_get(input,1),"content"),answer)&&
+            yyjson_equals_str(yyjson_obj_get(yyjson_arr_get(input,2),"content"),follow)&&
+            yyjson_equals_str(yyjson_obj_get(yyjson_arr_get(input,3),"content"),responses[0])&&
+            yyjson_equals_str(yyjson_obj_get(yyjson_arr_get(input,4),"content"),third));
+        yyjson_doc_free(req);
+        start=GetTickCount();
+        while(!host_daily_visible(s,"ai-native-scope","引用最近 3 轮文字问答")&&GetTickCount()-start<5000)pump(s);
+        CHECK(host_daily_visible(s,"ai-native-scope","引用最近 3 轮文字问答"));
+        click(s,"ai-turn-toggle");pump(s);
+        CHECK(host_daily_hidden(s,"ai-native-scope")&&host_daily_visible(s,"ai-turn-toggle","引用最近 3 轮"));
+        CHECK(visual_fixture_responses(s,responses,1,0)&&visual_fixture_send(s,"单独提问")&&
+            model_wait(s,"\"outcome\":\"completed\"")&&host_daily_idle(s));
+        req=host_daily_json(s->ai->model_config->fixture_body);input=yyjson_obj_get(yyjson_doc_get_root(req),"input");
+        CHECK(yyjson_arr_size(input)==1&&yyjson_equals_str(yyjson_obj_get(yyjson_arr_get(input,0),"content"),"单独提问"));
+        yyjson_doc_free(req);
+        start=GetTickCount();
+        while(!host_daily_visible(s,"ai-native-scope","引用上一轮文字问答")&&GetTickCount()-start<5000)pump(s);
+        CHECK(host_daily_visible(s,"ai-native-scope","引用上一轮文字问答"));
+        CHECK(visual_fixture_responses(s,responses,1,0)&&visual_fixture_send(s,"仅接着这句")&&
+            model_wait(s,"\"outcome\":\"completed\"")&&host_daily_idle(s));
+        req=host_daily_json(s->ai->model_config->fixture_body);input=yyjson_obj_get(yyjson_doc_get_root(req),"input");
+        CHECK(yyjson_arr_size(input)==3&&yyjson_equals_str(yyjson_obj_get(yyjson_arr_get(input,0),"content"),"单独提问"));
+        yyjson_doc_free(req);
         char first_chat[33];strcpy_s(first_chat,33,s->ai_chat_id);
-        click(s,"ai-chat-menu");click(s,"ai-chat-new");pump(s);
+        click(s,"ai-chat-menu");CHECK(host_wait_new_chat(s));
+        click(s,"ai-chat-new");pump(s);
         CHECK(!s->ai_chat_id[0]&&!s->ai_run[0]&&host_daily_hidden(s,"ai-turn-toggle"));
-        CHECK(visual_fixture_responses(s,responses,1,0)&&visual_fixture_send(s,"新话题")&&
+        const char *formatted[]={"## 本周安排\n\n| 事项 | 日期 |\n| --- | --- |\n| 复核 | 周三 |\n\n```c\nprintf(\"<button>\");\n```"};
+        CHECK(visual_fixture_responses(s,formatted,1,0)&&visual_fixture_send(s,"新话题")&&
             model_wait(s,"\"outcome\":\"completed\"")&&host_daily_idle(s));
         req=host_daily_json(s->ai->model_config->fixture_body);input=yyjson_obj_get(yyjson_doc_get_root(req),"input");
         CHECK(strcmp(first_chat,s->ai_chat_id)&&yyjson_arr_size(input)==1&&
             yyjson_equals_str(yyjson_obj_get(yyjson_arr_get(input,0),"content"),"新话题"));
         yyjson_doc_free(req);
+        start=GetTickCount();
+        while(!host_daily_visible(s,"ai-copy-12","复制")&&GetTickCount()-start<5000)pump(s);
+        CHECK(host_daily_visible(s,"ai-message-12-body-block-0","本周安排"));
+        CHECK(host_daily_visible(s,"ai-message-12-body-block-1-cell-2-1","周三"));
+        CHECK(host_daily_visible(s,"ai-message-12-body-block-2","printf(\"<button>\");"));
+        CHECK(host_daily_visible(s,"ai-copy-12","复制"));
+        capture_page(s,folder,L"chat-formatted");
     }
     CHECK(close_host(s));printf("Unified chat checks=%u failures=%u\n",checks,failures);return failures?1:0;
 }
@@ -260,9 +344,16 @@ int wmain(int argc,wchar_t **argv)
     click(&s,"ai-model-toggle");text(&s,"ai-model-name","deepseek-flash");
     if(failures){CHECK(close_host(&s));return 1;}
     click(&s,"ai-model-save");CHECK(model_wait(&s,NULL));click(&s,"ai-model-toggle");
+    if(argc==6&&!wcscmp(argv[5],L"daily-external"))return external_selection(&s,argv[1],argv[2],folder);
+    if(argc==6&&!wcsncmp(argv[5],L"daily-price-",12))return host_pricing(&s,folder,!wcscmp(argv[5],L"daily-price-ready"));
     if(argc==6&&!wcsncmp(argv[5],L"operation-preflight",19))return host_operation_preflight_run(&s,argv[1],argv[5]);
     if(argc==6&&!wcsncmp(argv[5],L"operation-parameters-",21))return host_operation_parameter_run(&s,argv[1],argv[5]);
-    if(argc==6&&!wcscmp(argv[5],L"operation-unified-chat"))return host_unified_chat(&s);
+    if(argc==6&&!wcscmp(argv[5],L"operation-unified-chat"))return host_unified_chat(&s,folder);
+    if(argc==6&&!wcscmp(argv[5],L"operation-unified-embedded"))return host_embedded(&s,folder);
+    if(argc==6&&!wcscmp(argv[5],L"operation-unified-palette-revise"))return host_palette(&s,argv[1],folder,0,1);
+    if(argc==6&&!wcscmp(argv[5],L"operation-unified-palette"))return host_palette(&s,argv[1],folder,0,0);
+    if(argc==6&&!wcscmp(argv[5],L"operation-unified-reader"))return host_palette(&s,argv[1],folder,1,0);
+    if(argc==6&&!wcsncmp(argv[5],L"operation-unified-passage",25))return host_passage(&s,argv[1],folder,argv[5]+25);
     if(argc==6&&!wcscmp(argv[5],L"operation-unified-image-read-tools"))return host_unified_image_read_tools(&s,argv[1]);
     if(argc==6&&!wcscmp(argv[5],L"operation-unified-attachments"))return host_attachment_input(&s,folder);
     if(argc==6&&!wcscmp(argv[5],L"operation-unified-context"))return host_unified_context(&s,argv[1]);

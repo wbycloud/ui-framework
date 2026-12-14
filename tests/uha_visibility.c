@@ -28,7 +28,7 @@ static void empty_paint(HWND window,const wchar_t *folder,const char *name)
  LRESULT erased=SendMessageW(window,WM_ERASEBKGND,(WPARAM)dc,0);GdiFlush();COLORREF pixel=GetPixel(dc,8,8);
  CHECK(erased!=0);CHECK(pixel!=RGB(0,0,0));bitmap(folder,name,bytes,width,height);
  SendMessageW(window,WM_PRINTCLIENT,(WPARAM)dc,PRF_CLIENT|PRF_ERASEBKGND);GdiFlush();unsigned ink=0;
- for(int y=24;y<110;++y)for(int x=24;x<300;++x)if(GetPixel(dc,x,y)!=pixel)++ink;
+ for(int y=height/3;y<height*2/3;++y)for(int x=width/4;x<width*3/4;++x)if(GetPixel(dc,x,y)!=pixel)++ink;
  CHECK(ink>20);bitmap(folder,"empty-hint",bytes,width,height);
  printf("empty paint=%lld corner=%06lx\n",(long long)erased,(unsigned long)pixel);
  SelectObject(dc,old);DeleteObject(bm);DeleteDC(dc);
@@ -98,7 +98,7 @@ int wmain(int argc,wchar_t **argv)
  for(unsigned i=0;i<3;++i){click(&s,"assistant-toggle");collapsed(&s);click(&s,"assistant-toggle");CHECK(assistant_visible(&s));}
  MoveWindow(s.hwnd,-16000,-16000,1000,1050,FALSE);pump(&s);CHECK(ui_web_view_get_presentation(s.view,"ai-input",&input)==UI_STATUS_OK&&!strcmp(input.text_utf8,"保留草稿 draft"));
  char *page=load_page();CHECK(page&&ui_web_view_load_html(s.view,page)==UI_STATUS_OK);free(page);schedule_refresh(&s);pump(&s);CHECK(!strcmp(run,s.ai_run));CHECK(ui_web_view_get_presentation(s.view,"ai-input",&input)==UI_STATUS_OK&&!strcmp(input.text_utf8,"保留草稿 draft"));CHECK(!s.ai_preview_ready);if(!labels)click(&s,"ai-view-scope");if(!labels){int ready=bound(&s);if(!ready){ui_element_presentation_t q={0};q.size=sizeof(q);ui_web_view_get_presentation(s.view,"ai-disclosure-0",&q);fprintf(stderr,"rebuild ready=%d valid=%d generation=%llu/%llu visible=%d rect=%d,%d,%d,%d binding=%llu error=%s\n",s.ai_preview_ready,s.ai_display_valid,(unsigned long long)s.ai_projection_generation,(unsigned long long)s.ai_projection_rendered,q.visible,q.rect.x,q.rect.y,q.rect.width,q.rect.height,(unsigned long long)s.ai_model_bindings[1],s.ai_error?s.ai_error:"");}CHECK(ready);}
- if(view){canvas_click(view);ui_element_presentation_t p={0};p.size=sizeof(p);CHECK(ui_web_view_get_presentation(view,"mark",&p)==UI_STATUS_OK&&!strcmp(p.text_utf8,"hit 2"));capture(view,argv[2],"canvas-after",500,300);ui_web_view_destroy(view);ui_light_web_backend_destroy(backend);}
+ if(view){click(&s,"assistant-toggle");collapsed(&s);canvas_click(view);ui_element_presentation_t p={0};p.size=sizeof(p);CHECK(ui_web_view_get_presentation(view,"mark",&p)==UI_STATUS_OK&&!strcmp(p.text_utf8,"hit 2"));capture(view,argv[2],"canvas-after",500,300);ui_web_view_destroy(view);ui_light_web_backend_destroy(backend);click(&s,"assistant-toggle");CHECK(assistant_visible(&s));}
  CHECK(s.ai_draft&&!strcmp(s.ai_draft,draft));free(draft);capture(s.view,argv[2],"reexpanded",1200,900);CHECK(s.ai->model_config->requests==0);CHECK(close_host(&s));SetEnvironmentVariableW(L"UI_AI_DB_PATH",NULL);
  printf("visibility %ls checks=%u failures=%u; simulated input only\n",argv[3],checks,failures);return failures?1:0;
 }

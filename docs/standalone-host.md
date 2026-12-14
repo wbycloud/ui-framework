@@ -1,10 +1,10 @@
 # 独立宿主使用说明
 
-当前匹配开发接口为SDK 0.10.0开发版、API10、标准10。正式宿主提供会话/当前任务、新任务草稿、独立范围查看、设置和开发诊断。实际程序与身份见[交付清单](xuanshu-general-assistant-delivery-manifest.md)，操作见[当前助手入口](xuanshu-general-assistant-entry.md)，APP接入见[开发指南](xuanshu-general-assistant-integration.md)。本页的菜单、标签及窗口规则继续适用。
+当前匹配开发接口为SDK 0.10.0开发版、API10、标准10。普通主窗口提供[统一助手](xuanshu-chat-turns.md)，接入说明见[开发指南](xuanshu-general-assistant-integration.md)与[选区协议](assistant-selected-text.md)。[此前的助手交付清单](xuanshu-general-assistant-delivery-manifest.md)只标识对应的原交付。本页的菜单、标签及窗口规则继续适用。
 
 ## 1. 打开、标签和菜单
 
-第一行依次是最近应用向下箭头、实例标签及各自关闭按钮、加号、空白拖动区、AI和三个窗口按钮。再次打开同一包时按清单multiple_instances处理，允许多实例则创建独立标签，否则激活已有实例。第二行显示活动应用注册的菜单，右端“⋯”提供打开、关闭当前标签、前后切换、主题、重置当前应用布局和退出。
+第一行依次是最近应用向下箭头、实例标签及各自关闭按钮、加号、空白拖动区、玄枢入口和三个窗口按钮。再次打开同一包时按清单multiple_instances处理，允许多实例则创建独立标签，否则激活已有实例。应用提供菜单时在第二行显示。标题栏右端“⋯”提供打开、关闭当前标签、前后切换、主题、重置当前应用布局和退出。
 
 加号或空宿主的“打开应用包”调用Windows文件选择器。Ctrl+Shift+O打开包，Ctrl+W关闭活动标签，Ctrl+Tab / Ctrl+Shift+Tab切换；Ctrl+O留给应用。关闭最后一个标签回到空宿主，窗口退出仍先请求应用关闭。
 
@@ -23,7 +23,7 @@
 | 另开独立正文窗口 | `.\framework_host.exe --app-window ".\mdC.uapp"` |
 | 另开独立设置窗口 | `.\framework_host.exe --app-window --view settings ".\mdC.uapp"` |
 
-`--app-window` 须放在第一个参数。这个进程跳过 AI 服务及其数据库初始化，可以继承主窗口的 `UI_AI_DB_PATH`。关闭窗口仍经过应用的保存和关闭回调。
+`--app-window` 须放在第一个参数。这个进程跳过 AI 服务及其数据库初始化，可以继承主窗口的 `UI_AI_DB_PATH`。关闭窗口仍经过应用的保存和关闭回调。独立窗口从菜单选择「返回主窗口（玄枢）」只激活同一路径下唯一可识别的主宿主。没有主窗口或存在多个候选时不自动代选，不另启进程，不传输独立窗口里的内容。
 
 应用在 `create` 中从 `context->view` 读取 UTF-8 视图名，默认正文对应空字符串。正文和设置要在同一工作区并存，包清单须声明 `multiple_instances=true`。宿主可调用 `ui_workspace_open_view` 指定视图。应用要从自身已加载的模块打开设置，可在当前回调返回后于 UI 线程调用 `ui_app_open_view(context, "settings", &id)`。[公共 C 接口](../include/ui_framework/application.h)
 
@@ -33,7 +33,7 @@
 
 Windows11 Snap布局依赖系统版本、桌面和设置；实现遵循[Microsoft自绘最大化命中要求](https://learn.microsoft.com/windows/apps/desktop/modernize/apply-snap-layout-menu)，HTMAXBUTTON断言不能当成实际Snap浮层验收。[自绘框架规则](https://learn.microsoft.com/windows/win32/dwm/customframe)说明传统标题区域处理。物理边缘和桌面合成另验。
 
-AI按钮展开或收起左侧正式助手，并重算业务区尺寸。启动默认收起，当前宿主内保持用户选择。展开时宿主管理的普通菜单和工具收起，业务内容与必要HUD保留。当前查看任务、已接纳任务和新草稿分别维护，固定目标保持原实例、epoch、revision及scope，目标失效则拒绝旧执行。
+点击「玄枢」（窄窗显示「AI」）或按 Ctrl+Shift+J 展开或收起左侧助手。启动默认收起，当前宿主内保持用户选择。宽窗为助手留出位置，窄窗临时覆盖内容。展开后可在输入框继续写，收起时原实例和原控件仍可用才还原焦点。命令行参数 `--assistant-key=K` 可将组合键改成 Ctrl+Shift+K。可选 A 至 Z 的大写字母，保留 O 用于打开应用。`--assistant-key=off` 关闭组合键。当前查看任务、已接纳任务和新草稿分别维护，固定目标保持原实例、epoch、revision及scope，目标失效则拒绝旧执行。
 
 日常流程为编辑草稿、结构化选择、保存任务并查看范围。初始请求和具体有限计划分别完整展示并经本人可信确认，P4撤销另有明确范围。设置、开发诊断按需展开。详情或范围隐藏、投影失败、条件变化及解绑PENDING使旧确认资格失效，恢复显示后宿主重新读回。应用业务接入与用户操作见当前助手入口。
 

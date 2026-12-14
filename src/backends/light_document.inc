@@ -412,7 +412,7 @@ static void ld_layout(lw_view_t *v)
 {
     ld_document_t *d=v->restricted;LARGE_INTEGER a,b;HDC dc;ld_flow_t flow;int i,ox,oy;ui_rect_t clip;
     if(!d||v->root<0)return;QueryPerformanceCounter(&a);
-    lw_compute_style(v,0);
+    lw_compute_style(v,0,NULL);
     for(i=0;i<v->node_count;++i){lw_node_t *n=&v->nodes[i];ld_meta_t *m=&d->meta[i];int size=MulDiv(n->style.font_size,(int)d->state.zoom_percent,100);
         if(n->font)DeleteObject(n->font);n->style.font_size=size;
         n->font=CreateFontW(-lw_pixel(size,v->dpi),0,0,0,n->style.font_weight,n->style.font_italic,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,n->style.font_family==3?L"Consolas":n->style.font_family==4?L"Times New Roman":n->style.font_family==0?L"Segoe UI":L"Microsoft YaHei UI");

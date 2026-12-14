@@ -63,6 +63,12 @@ int main(void)
     config.api_version = UI_FRAMEWORK_API_VERSION;
     host = ui_host_create(&config);
     if (!host) return 1;
+    ui_density_t density=UI_DENSITY_FOLLOW_HOST;
+    if(ui_host_get_density(host,&density)||density!=UI_DENSITY_COMPACT||
+       ui_host_set_density(host,UI_DENSITY_FOLLOW_HOST)!=UI_STATUS_INVALID_ARGUMENT||
+       ui_host_set_density(host,UI_DENSITY_COMFORTABLE)||ui_host_get_density(host,&density)||
+       density!=UI_DENSITY_COMFORTABLE||ui_host_set_density(host,UI_DENSITY_COMPACT)||
+       ui_component_set_density(NULL,UI_DENSITY_FOLLOW_HOST)!=UI_STATUS_INVALID_ARGUMENT)return 22;
     {
         ui_field_desc_t field = {0};ui_component_desc_t desc = {0};ui_component_t *form;
         field.size = 68;field.id = "partial";field.kind = UI_VALUE_TEXT;
@@ -97,6 +103,7 @@ int main(void)
         if(ui_capability_form_get_field_state(NULL,NULL,NULL)!=UI_STATUS_INVALID_ARGUMENT||ui_capability_form_get_state(NULL,NULL)!=UI_STATUS_INVALID_ARGUMENT)return 15;
     }
 #ifdef UI_PUBLIC_WORKSPACE
+    if(ui_workspace_set_default_density(NULL,UI_DENSITY_COMPACT)!=UI_STATUS_INVALID_ARGUMENT)return 23;
     if(ui_app_set_poll_callback(NULL,NULL,NULL)!=UI_STATUS_INVALID_ARGUMENT)return 21;
     if(ui_capability_workspace_input_bind(NULL,NULL)!=UI_STATUS_INVALID_ARGUMENT||ui_capability_workspace_input_unbind(NULL)!=UI_STATUS_INVALID_ARGUMENT)return 20;
 #endif

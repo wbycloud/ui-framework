@@ -1,8 +1,12 @@
 # Windows C/Web UI Framework
 
-面向 Windows x64 的轻量 C 应用框架。独立宿主 `framework_host.exe` 加载 `.uapp` 应用包，提供多应用标签、菜单、可停靠面板和按需展开的全局助手。外壳用 Lexbor、QuickJS-NG 与 GDI 实现受控的 HTML/CSS/JS 子集。框架自有控件支持雾蓝、夜蓝两套外观，菜单和停靠提示遵循系统动画偏好。
+**新 App 和升级项目请使用默认分支 `main` 的 API 10（SDK 0.10.0 开发版）。** Windows x64 · 开发标准 10 · 应用 ABI 1 · 包格式 1。先用 `git rev-parse HEAD` 记录提交，再用同一提交构建公共头对应的库、宿主、打包器和应用。
 
-[完整窗口实拍与验证](docs/validation/desktop-visual-refresh.md) · [视觉与交互规范](docs/visual-design.md) · [表单布局示例](docs/dialog-layout.md) · [宿主操作与最近记录](docs/standalone-host.md)
+**[从零编译第一个 App](docs/app-quickstart.md)** · [交给其他项目的接入指令](docs/application-upgrade-prompt.md) · [从 API 9 迁移](docs/migration-v0.9-to-v0.10.md) · [开发标准](docs/application-development-standard.md) · [构建命令](#获取构建与运行)
+
+面向 Windows x64 的轻量 C 应用框架。独立宿主 `framework_host.exe` 加载 `.uapp` 应用包，提供多应用标签、菜单、可停靠面板和跨应用共用的玄枢助手。外壳用 Lexbor、QuickJS-NG 与 GDI 实现受控的 HTML/CSS/JS 子集。框架自有控件支持雾蓝、夜蓝两套外观，菜单和停靠提示遵循系统动画偏好。
+
+[当前工作区与助手联验](docs/validation/desktop-core-20261214.md) · [前一轮窗口实拍](docs/validation/desktop-visual-refresh.md) · [视觉与交互规范](docs/visual-design.md) · [表单布局示例](docs/dialog-layout.md) · [宿主操作与最近记录](docs/standalone-host.md)
 
 新应用通过公共 C ABI 注册框架 Web 组件、提供数据并绑定语义命令；绘图内容按需要使用 OpenGL 内容槽，文档和业务逻辑由应用维护。当前API10应用可挂载自有原生内容。框架同时保留静态库及应用自行创建窗口的原生嵌入式模式。WebView2 是可选的应用内容后端。
 
@@ -10,7 +14,9 @@
 
 ## 当前版本与开发入口
 
-默认启动 `framework_host.exe` 时，所有应用标签共用日常 AI 助手。点击标题栏的「AI」即可聊天。需要读写应用数据时，由应用通过公共 SDK 登记对象、可读字段和允许的操作。自行创建原生窗口的嵌入式应用可按自己的界面接入。 [助手使用与 SDK 接入](docs/xuanshu-chat-turns.md)。需要把正文或设置放到单独窗口时，可用 `--app-window` 启动仅挂载应用的宿主。[命名视图和独立应用窗口](docs/standalone-host.md#命名视图和独立应用窗口)
+默认启动 `framework_host.exe` 后，所有应用标签共用玄枢。点「玄枢」或按 Ctrl+Shift+J 展开，窄窗里图标标为「AI」。即便没有配置模型，仍可照常使用应用。普通问答可连续追问，发出前可移除引用。业务读写依赖应用登记的对象、字段和动作。参见[聊天与应用操作](docs/xuanshu-chat-turns.md)和[可选原生嵌入面板](examples/general_assistant/README.md)。需要把正文或设置放到单独窗口时，可用 `--app-window` 启动仅挂载应用的宿主。[命名视图和独立应用窗口](docs/standalone-host.md#命名视图和独立应用窗口)
+
+快速试用新版时，使用匹配的宿主和运行库。通过 `passage_package`、`palette_package` 构建[潮汐手记](examples/passage/app.c)和[四时色卡](examples/palette/app.c)。前者演示[只修改当前选段](docs/assistant-selected-text.md)，后者同一个包提供只读和可撤销预览两种视图。右上角菜单可以切换[紧凑和舒展间距](docs/visual-design.md#控件间距)。任何应用都可选择跟随。
 
 应用助手的受控代操作接入、表格和 EDA 样例及本地启动入口见 [应用代操作](docs/xuanshu-operation-entry.md) 与 [匹配验证](docs/validation/xuanshu-operation-tasks-validation.md)。
 
@@ -22,9 +28,9 @@
 | 应用 ABI / 包格式 | `1` / `1` | [application.h](include/ui_framework/application.h)、[package.h](include/ui_framework/package.h) |
 | 开发标准修订 | `10`，对应当前 `0.10.0` 开发源码 | [应用开发标准](docs/application-development-standard.md) |
 
-当前工作源码为SDK 0.10.0开发版。采用开发快照须记录commit、工作区增量及文件清单，API10内新增接口需要匹配公共头、导入库、DLL、宿主和应用包。当前本地匹配冻结为`build/xuanshu-general-layout-20261112-6b37c1`，identity以[交付清单](docs/xuanshu-general-assistant-delivery-manifest.md)和[冻结记录](docs/xuanshu-general-layout-freeze.md)核对。
+以 [ui.h](include/ui_framework/ui.h) 中的 `UI_FRAMEWORK_API_VERSION 10u` 为准，应用清单填写 `framework_api_version=10`。第一个项目可参考 [Web Counter](examples/web_counter/README.md) 和它的[清单](examples/web_counter/manifest.ini)。API 10 内也会追加接口，使用单独分发的 SDK 时以随包清单为准。
 
-开发源码仓库为[GitHub](https://github.com/wbycloud/ui-framework)。本地冻结包含未提交工作区增量，外部开发者须取得维护方提供的匹配源码/SDK和清单，再核对确切身份。迁移见[0.9→0.10及同API10后续扩展](docs/migration-v0.9-to-v0.10.md)，接入指令见[应用升级提示词](docs/application-upgrade-prompt.md)。
+玄枢通用助手的 `6b37c1` 历史快照及其证据分别保留。[助手交付清单](docs/xuanshu-general-assistant-delivery-manifest.md) · [助手冻结记录](docs/xuanshu-general-layout-freeze.md)
 
 API8 后续收敛提供[完整应用存储示例](examples/stateful_components/README.md)：应用自己保存 UCW1 列宽与工作区布局，稳定 A/B 档案跨进程恢复、锁隔离、显式保存／重置和异常拒绝。共同表格按稳定列 ID 对齐，调宽改变可见列数时保留指针捕获。[此前API8收敛证据](docs/validation/api8-stability-state-validation.md)分别记录重绘诊断、实际 Runtime、业务原固定坐标失败及 SDK；历史持续重绘尚不能宣称根治。
 
@@ -38,7 +44,7 @@ API8 后续收敛提供[完整应用存储示例](examples/stateful_components/R
 2. [通用助手接入指南](docs/xuanshu-general-assistant-integration.md)与[能力合同的当前公共接口](docs/application-capability-contract.md#当前公共接口索引)选择read、C2、P4和专业角色。
 3. [公共目录示例](examples/general_assistant/README.md)和[Web Counter](examples/web_counter/README.md)学习实际资源、Schema、调用及关闭顺序。
 4. [维护组件](examples/stateful_components/README.md)和[浏览器](apps/browser/README.md)学习业务读、事务、撤销和正文语义。
-5. [构建与验证](docs/build-and-validation.md)及[匹配交付清单](docs/xuanshu-general-assistant-delivery-manifest.md)选择成套头、库、DLL、宿主和包。
+5. 按[构建与验证](docs/build-and-validation.md)准备依赖，按[仓库外编译示例](docs/app-quickstart.md#从仓库外编译自己的模块)链接导入库并打包。
 6. [应用升级提示词](docs/application-upgrade-prompt.md)可分享给接入项目。[通用Web UI](docs/generic-web-ui.md)和[纯C组件示例](examples/generic_components/README.md)继续提供UI基础参考。
 
 ## 获取、构建与运行
@@ -48,7 +54,7 @@ API8 后续收敛提供[完整应用存储示例](examples/stateful_components/R
 Windows 默认开启 `UI_BUILD_STANDALONE_HOST` 和 `UI_FRAMEWORK_ENABLE_LIGHT_WEB`。新 clone 不包含 `.deps/`，构建不会自动下载依赖；首次构建先准备固定版本：
 
 ```powershell
-git clone https://github.com/wbycloud/ui-framework.git
+git clone --branch main https://github.com/wbycloud/ui-framework.git
 cd ui-framework
 git rev-parse HEAD
 New-Item -ItemType Directory -Path .deps -Force | Out-Null

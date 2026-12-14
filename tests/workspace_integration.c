@@ -374,11 +374,13 @@ int wmain(int argc, wchar_t **argv)
     }
     check(module_path(properties[0], eda_dll), "capture extracted real EDA DLL path");
     check(gl_context[0] != gl_context[1], "EDA tabs have independent GL contexts");
-    check(invoke(w, eda[0], "eda.add_block", &request) &&
-        invoke(w, eda[1], "eda.add_block", &request) &&
-        invoke(w, eda[1], "eda.add_block", &request), "invoke same semantic IDs for separate EDA instances");
-    check(state_has(w, eda[0], "\"blocks\":1") && state_has(w, eda[1], "\"blocks\":2"),
-        "EDA model mutations remain independent");
+    for (i = 0; i < 2; ++i) {
+        request = UINT64_MAX;
+        check(ui_workspace_invoke(w, eda[i], "eda.add_block", "{}", &request) ==
+                  UI_STATUS_PERMISSION_DENIED && request == 0,
+            "legacy assistant cannot write to either C2 EDA instance");
+        check(state_has(w, eda[i], "\"blocks\":0"), "denied write leaves the EDA document unchanged");
+    }
     for (i = 0; i < sizeof(dpis) / sizeof(dpis[0]); ++i) {
         for (j = 0; j < sizeof(sizes) / sizeof(sizes[0]); ++j) {
             rect.width = sizes[j][0]; rect.height = sizes[j][1];

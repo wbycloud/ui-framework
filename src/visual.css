@@ -3,7 +3,7 @@ body,div,span,button,input,textarea,img,header,section,main,aside { box-sizing:b
 body { margin:0; font-family:"Segoe UI","Microsoft YaHei UI",sans-serif; font-size:13px; color:#263142; background:#f0f3f7; }
 button { font-family:"Segoe UI","Microsoft YaHei UI",sans-serif; font-size:13px; height:28px; padding:3px 10px; border:1px solid #cbd6e3; border-radius:7px; background:#ffffff; color:#263142; white-space:nowrap; text-align:center; outline:none; }
 button:hover { background:#e9eff6; border-color:#aabdd3; }
-button:active { background:#d9e3f0; }
+button:active { background:#d9e3f0; transition:none; }
 :focus-visible { outline:1px solid #466c9a; outline-offset:-2px; }
 button:disabled { color:#626f80; background:#edf1f5; border-color:#d8e0e9; }
 input,textarea { height:28px; padding:4px 8px; border:1px solid #b9c6d5; border-radius:7px; background:#ffffff; color:#263142; font-family:"Segoe UI","Microsoft YaHei UI",sans-serif; font-size:13px; }

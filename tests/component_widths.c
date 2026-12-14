@@ -46,7 +46,7 @@ int main(int argc,char **argv)
  cmd.size=sizeof(cmd);cmd.id="sort";cmd.title="Sort";cmd.handler=command;CHECK(ui_host_register_command(h,&cmd)==UI_STATUS_OK);
  for(size_t i=0;i<64;++i){snprintf(column_ids[i],16,"col%zu",i);cols[i].size=sizeof(cols[i]);cols[i].id=column_ids[i];cols[i].title="长中文表头";cols[i].kind=i==1?UI_VALUE_BOOLEAN:UI_VALUE_TEXT;cols[i].width=i==1?32:100;}
  d.size=sizeof(d);d.id="stable-table";d.kind=UI_COMPONENT_TABLE;d.columns=cols;d.column_count=64;d.source=source;d.web_backend=backend;d.sort_command="sort";d.selection_flags=UI_SELECTION_MULTIPLE;CHECK(ui_component_register(h,&d,&table)==UI_STATUS_OK);
- d.id="second-table";CHECK(ui_component_register(h,&d,&other)==UI_STATUS_OK);CHECK(ui_component_get_column_width(table,"col0",&width)==UI_STATUS_OK&&width==100);
+ d.id="second-table";d.row_height=44;CHECK(ui_component_register(h,&d,&other)==UI_STATUS_OK);d.row_height=0;CHECK(ui_component_get_column_width(table,"col0",&width)==UI_STATUS_OK&&width==100);
  CHECK((runtime?ui_component_mount(table,ui_shell_get_content_slot(ui_host_get_shell(h),NULL)):ui_component_mount_offscreen(table,640,480,96))==UI_STATUS_OK);
  CHECK(ui_component_get_column_width(table,"col0",&width)==UI_STATUS_OK&&width==100);CHECK(click(table,"sort-col0")&&sorts==1);drag(table,"resize-col0",60,0);CHECK(ui_component_get_column_width(table,"col0",&width)==UI_STATUS_OK&&width==160&&sorts==1);
  p.size=cell.size=sizeof(p);CHECK(present(table,"sort-col0",&p)==UI_STATUS_OK);CHECK(present(table,"cell-9007199254741000-col0",&cell)==UI_STATUS_OK&&p.rect.x==cell.rect.x&&cell.rect.width==160);
@@ -72,6 +72,14 @@ int main(int argc,char **argv)
  drag(table,"resize-col0",40,3);CHECK(ui_component_set_sort(table,"col0",-1)==UI_STATUS_OK);CHECK(ui_component_get_column_width(table,"col0",&width)==UI_STATUS_OK&&width==160);
  {ui_component_t *dialog;ui_component_desc_t modal={0};modal.size=sizeof(modal);modal.id="width-modal";modal.kind=UI_COMPONENT_DIALOG;modal.web_backend=backend;CHECK(ui_component_register(h,&modal,&dialog)==UI_STATUS_OK);drag(table,"resize-col0",40,3);CHECK(ui_component_show_dialog(dialog)==UI_STATUS_OK);pump(200);CHECK(ui_component_get_column_width(table,"col0",&width)==UI_STATUS_OK&&width==160);CHECK(ui_component_set_column_width(table,"col0",200)==UI_STATUS_CANCELLED);CHECK(ui_component_close_dialog(dialog)==UI_STATUS_OK);pump(200);}
  CHECK(ui_component_set_column_width(table,"col0",23)==UI_STATUS_INVALID_ARGUMENT);CHECK(ui_component_set_column_width(table,"col0",4097)==UI_STATUS_INVALID_ARGUMENT);CHECK(ui_component_get_column_width(other,"col0",&width)==UI_STATUS_OK&&width==100);
+ if(!runtime){
+    CHECK(ui_component_mount_offscreen(other,640,480,96)==UI_STATUS_OK);
+    CHECK(ui_component_set_density(other,UI_DENSITY_FOLLOW_HOST)==UI_STATUS_OK);
+    CHECK(ui_host_set_density(h,UI_DENSITY_COMFORTABLE)==UI_STATUS_OK);
+    CHECK(present(other,"cell-9007199254741000-col0",&cell)==UI_STATUS_OK&&cell.rect.height==44);
+    CHECK(ui_host_set_density(h,UI_DENSITY_COMPACT)==UI_STATUS_OK);
+    CHECK(present(other,"cell-9007199254741000-col0",&cell)==UI_STATUS_OK&&cell.rect.height==44);
+ }
  CHECK(ui_component_save_columns(table,NULL,0,&bytes)==UI_STATUS_OK&&bytes<=2640);saved=malloc(bytes);CHECK(saved);CHECK(ui_component_save_columns(table,saved,bytes,&bytes)==UI_STATUS_OK);CHECK(ui_component_restore_columns(other,saved,bytes)==UI_STATUS_INVALID_ARGUMENT);CHECK(ui_component_save_columns(table,saved,bytes-1,&bytes)==UI_STATUS_LIMIT_EXCEEDED);
  CHECK(ui_component_reset_columns(table,"col0")==UI_STATUS_OK);CHECK(ui_component_get_column_width(table,"col0",&width)==UI_STATUS_OK&&width==100);CHECK(ui_component_restore_columns(table,saved,bytes)==UI_STATUS_OK);CHECK(ui_component_get_column_width(table,"col0",&width)==UI_STATUS_OK&&width==160);
  ((unsigned char *)saved)[4]=2;CHECK(ui_component_restore_columns(table,saved,bytes)==UI_STATUS_UNSUPPORTED);((unsigned char *)saved)[4]=1;CHECK(ui_component_restore_columns(table,saved,bytes-1)==UI_STATUS_INVALID_ARGUMENT);CHECK(ui_component_get_column_width(table,"col0",&width)==UI_STATUS_OK&&width==160);

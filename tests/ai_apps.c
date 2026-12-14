@@ -75,8 +75,41 @@ static BOOL CALLBACK find_note(HWND window,LPARAM data)
 {wchar_t name[32];HWND *note=(HWND *)data;if(GetDlgCtrlID(window)==2&&GetClassNameW(window,name,32)&&!_wcsicmp(name,L"EDIT")){*note=window;return FALSE;}return TRUE;}
 static double real_field(const char *json,const char *key)
 {yyjson_doc *d=yyjson_read(json,strlen(json),0);double n=d?yyjson_get_num(yyjson_obj_get(yyjson_doc_get_root(d),key)):-1;yyjson_doc_free(d);return n;}
+static void expect_eda_blocks(size_t expected)
+{
+    yyjson_doc *parsed;
+    yyjson_val *objects;
+    int read_ok = read_model(reader, "{}");
+    CHECK(read_ok);
+    if (!read_ok) return;
+    parsed = yyjson_read(document, strlen(document), 0);
+    objects = yyjson_obj_get(yyjson_doc_get_root(parsed), "objects");
+    CHECK(yyjson_is_arr(objects) && yyjson_arr_size(objects) == expected);
+    yyjson_doc_free(parsed);
+}
+static void eda_instance_writes(void)
+{
+    ui_app_instance_info_t original = app, other = {0};
+    uint64_t original_first = first;
+    ui_status_t status;
+
+    CHECK(manual("eda.add_block", "{}") == UI_STATUS_OK);
+    other.size = sizeof(other);
+    status = ui_workspace_get_instance(workspace, second, &other);
+    CHECK(status == UI_STATUS_OK);
+    if (status != UI_STATUS_OK) return;
+    first = second;
+    app = other;
+    expect_eda_blocks(0);
+    CHECK(manual("eda.add_block", "{}") == UI_STATUS_OK);
+    CHECK(manual("eda.add_block", "{}") == UI_STATUS_OK);
+    expect_eda_blocks(2);
+    first = original_first;
+    app = original;
+    expect_eda_blocks(1);
+}
 static void eda(void)
-{CHECK(manual("eda.add_block","{}")==UI_STATUS_OK);edit("eda.add_block","{}","\"id\":\"1\"","\"id\":\"2\"");undo("\"id\":\"1\"");cancelled("eda.add_block","{}","\"id\":\"1\"");propose("eda.clear","{}");CHECK(act(UI_AI_EDIT_CONFIRM)==UI_STATUS_OK);CHECK(wait_phase(UI_AI_EDIT_APPROVAL_WAIT));expect("\"id\":\"1\"");CHECK(ui_ai_edit_cancel(service,id)==UI_STATUS_OK);CHECK(wait_phase(UI_AI_EDIT_DONE));expect("\"id\":\"1\"");forget();
+{eda_instance_writes();edit("eda.add_block","{}","\"id\":\"1\"","\"id\":\"2\"");undo("\"id\":\"1\"");cancelled("eda.add_block","{}","\"id\":\"1\"");propose("eda.clear","{}");CHECK(act(UI_AI_EDIT_CONFIRM)==UI_STATUS_OK);CHECK(wait_phase(UI_AI_EDIT_APPROVAL_WAIT));expect("\"id\":\"1\"");CHECK(ui_ai_edit_cancel(service,id)==UI_STATUS_OK);CHECK(wait_phase(UI_AI_EDIT_DONE));expect("\"id\":\"1\"");forget();
  edit("eda.clear","{}","\"id\":\"1\"","\"objects\":[]");undo("\"id\":\"1\"");
  {HWND note=NULL;wchar_t draft[128];char revision[128],params[1024];EnumChildWindows((HWND)app.native_container,find_note,(LPARAM)&note);CHECK(note!=NULL);CHECK(SetWindowTextW(note,L"preserved native draft"));SendMessageW(GetParent(note),WM_COMMAND,MAKEWPARAM(2,EN_CHANGE),(LPARAM)note);resource="eda.view";reader="eda.view.read";expect("\"draft_dirty\":true");resource="eda.document";reader="eda.document.read";CHECK(read_model(reader,"{}"));text_field(document,"revision",revision,128);snprintf(params,sizeof(params),"{\"text\":\"committed AI note\",\"base_revision\":\"%s\",\"generation\":\"1\"}",revision);edit("eda.note.submit",params,"\"id\":\"1\"","\"note\":\"committed AI note\"");CHECK(act(UI_AI_EDIT_UNDO)==UI_STATUS_OK);CHECK(wait_phase(UI_AI_EDIT_DONE));CHECK(integer(state,"effect")==UI_CAP2_EFFECT_APPLIED);expect("\"id\":\"1\"");CHECK(!strstr(document,"committed AI note"));CHECK(GetWindowTextW(note,draft,128)>0&&!wcscmp(draft,L"preserved native draft"));resource="eda.view";reader="eda.view.read";expect("\"draft_conflict\":true");resource="eda.document";reader="eda.document.read";forget();edit("eda.add_block","{}","\"id\":\"1\"","\"id\":\"4\"");undo("\"id\":\"1\"");}
  /* Clear retains its existing view reset even when the document is empty. */

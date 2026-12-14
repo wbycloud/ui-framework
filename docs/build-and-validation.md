@@ -2,7 +2,7 @@
 
 当前开发接口为SDK 0.10.0开发版、API10、标准10、ABI1和包格式1。Windows x64默认构建正式宿主、生产运行库、打包器及维护示例，另保留静态/原生嵌入路径。当前迁移和通用能力接入分别见指南。[迁移](migration-v0.9-to-v0.10.md)、[应用开发标准](application-development-standard.md)、[通用助手接入](xuanshu-general-assistant-integration.md)
 
-本地匹配冻结为`build/xuanshu-general-layout-20261112-6b37c1`，identity SHA256为`2C447E95741824E2C2A94E3EF91EC1782CF75C5870E262D7831C44989C7029CA`。当前公共头范围与清单匹配。API9、P2首批及后续各阶段运行保留自己的源码/程序身份。[匹配交付清单](xuanshu-general-assistant-delivery-manifest.md)、[限定复审](validation/xuanshu-general-layout-independent-review.md)
+新项目按[当前开发步骤](app-quickstart.md)从默认分支 `main` 取得同一提交并独立构建。旧版 `6b37c1` 的[匹配交付清单](xuanshu-general-assistant-delivery-manifest.md)和[限定复审](validation/xuanshu-general-layout-independent-review.md)只覆盖当时的文件。
 
 构建新的当前源码会产生独立程序身份。开发者先核对源文件及配套头、导入库、DLL和宿主，再选择构建目标。现有本机结果与托管CI、当前设备/Session0或真实服务各有适用范围。[版本政策](version-policy.md)
 
@@ -98,7 +98,7 @@ ctest --test-dir build/native --output-on-failure
 
 ### 2.3 当前开发材料和代表目标
 
-最新冻结没有另行覆盖历史SDK压缩包。需要本地匹配接口时使用当前清单对应的公共include目录、`build/xuanshu-general-layout-20261112-6b37c1/light-final/ui_framework_runtime.lib`、同目录生产DLL及宿主。导入库SHA256为`607B39737F886246AF2F3CFA09813C93C6634241CA6A9FCC1EA86316DA1B2F40`。头文件身份由source-final.json关联。对外共享应交付同一源码/SDK快照及文件清单，提交身份和工作区增量同时记录。
+公共头在 `include/ui_framework/`。Windows x64 的 Ninja Release 输出目录提供 `ui_framework_runtime.lib`、`ui_framework.dll`、`framework_host.exe` 和 `uapp_pack.exe`。开发时记录同一份源码提交，单独交付 SDK 时附构建开关和文件哈希。接入方无需复制维护机的 build 目录。
 
 | 目标 | 配置与用途 |
 |---|---|

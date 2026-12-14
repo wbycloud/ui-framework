@@ -1,5 +1,22 @@
 /* Complete framework-owned application: reuse the integration scene and its
  * worker/GL lifecycle; only storage and its semantic commands are added here. */
+#include <stdint.h>
+
+/* Synthetic series, keyed by the item id. The worker owns these pixels until
+ * post_thumbnail copies them. Leave the surround transparent in both themes. */
+static void series_thumbnail(uint64_t item,uint8_t *rgba)
+{
+    const uint8_t colors[][3]={{92,131,173},{147,175,205},{255,128,0}};
+    for(unsigned bar=0;bar<3;bar++){
+        unsigned top=bar==2?9:4+(unsigned)((item*(bar+3)+bar)%10);
+        for(unsigned y=top;y<20;y++)for(unsigned x=0;x<5;x++){
+            uint8_t *p=rgba+4*(24*y+2+bar*7+x);
+            for(unsigned c=0;c<3;c++)p[c]=colors[bar][c];
+            p[3]=y==top&&(x==0||x==4)?64:255;
+        }
+    }
+}
+
 #define UI_FIXTURE_EMBEDDED 1
 #define UI_FIXTURE_P2 1
 #include "../../tests/api7_fixture.c"
@@ -14,6 +31,7 @@ typedef struct state_form state_form_t;
 typedef struct state_app {
     fixture_t *scene;
     ui_image_id_t theme_icon;
+    char series[2][20][12];
     HANDLE profile_lock;
     wchar_t path[4096];
     unsigned char profile;
@@ -63,10 +81,12 @@ static ui_status_t apply_snapshot(state_app_t *s,const unsigned char *p,size_t b
         if(rollback!=UI_STATUS_OK)status=rollback;}
     free(prior);return status;
 }
-static void report(state_app_t *s,const char *operation,ui_status_t status)
-{char text[160];if(status==UI_STATUS_OK)snprintf(text,sizeof(text),app_text(s,"State %s: profile %c","状态%s：档案 %c"),app_text(s,operation,!strcmp(operation,"saved")?"已保存":!strcmp(operation,"loaded")?"已恢复":"已重置"),s->profile);
+static void report(state_app_t *s,const char *operation,ui_status_t status,ui_status_t language_status)
+{char text[224];if(status==UI_STATUS_OK)snprintf(text,sizeof(text),app_text(s,"State %s: profile %c","状态%s：档案 %c"),app_text(s,operation,!strcmp(operation,"saved")?"已保存":!strcmp(operation,"loaded")?"已恢复":"已重置"),s->profile);
  else if(status==UI_STATUS_NOT_FOUND)snprintf(text,sizeof(text),app_text(s,"No user state: profile %c; current state retained","没有用户状态：档案 %c；保留当前状态"),s->profile);
  else snprintf(text,sizeof(text),app_text(s,"State rejected: profile %c, status %d","状态被拒绝：档案 %c，状态码 %d"),s->profile,status);
+ if(language_status!=UI_STATUS_OK&&language_status!=UI_STATUS_NOT_FOUND){size_t length=strlen(text);
+    snprintf(text+length,sizeof(text)-length,app_text(s,". Language preference rejected: status %d","。语言偏好被拒绝，状态码 %d"),language_status);}
  (void)ui_component_set_text(s->scene->status,text);}
 /* Caller-owned icon: the host supplies semantic foreground, the application
    keeps the image ID and refreshes its pixels without re-registering menus. */
@@ -100,7 +120,7 @@ static ui_status_t schema_variant(fixture_t *scene)
     for(size_t i=2;i<64;++i){columns[i].size=sizeof(columns[i]);columns[i].id=columns[i].title=scene->column_ids[i];columns[i].kind=UI_VALUE_TEXT;columns[i].width=180;}
     if(!strcmp(variant,"reorder")){ui_column_desc_t swap=columns[0];columns[0]=columns[1];columns[1]=swap;}
     status=ui_component_unregister(scene->table);scene->table=NULL;if(status!=UI_STATUS_OK)return status;
-    d.size=sizeof(d);d.web_backend=scene->backend;d.id="table";d.title="Complete 100000 row source";d.kind=UI_COMPONENT_TABLE;d.columns=columns;d.column_count=64;d.source=source;d.user_data=scene;d.commands.select="test.select";d.commands.edit="test.edit";d.sort_command="test.sort";d.selection_flags=UI_SELECTION_MULTIPLE;
+    d.size=sizeof(d);d.id="table";d.title="Complete 100000 row source";d.kind=UI_COMPONENT_TABLE;d.columns=columns;d.column_count=64;d.source=source;d.user_data=scene;d.commands.select="test.select";d.commands.edit="test.edit";d.sort_command="test.sort";d.selection_flags=UI_SELECTION_MULTIPLE;
     return ui_component_register(scene->context.host,&d,&scene->table);
 }
 #include "capabilities.inc"
@@ -108,8 +128,17 @@ static ui_status_t UI_APP_CALL state_create(const ui_app_context_t *context,void
 {
     state_app_t *s=calloc(1,sizeof(*s));ui_status_t status;void *scene=NULL;const char *ids[]={"state.save","state.load","state.reset-column","state.reset","state.title","state.theme-system"},*titles[]={"Save interface state","Reload interface state","Reset Name width","Reset widths and layout","Use draft as tab title","Follow system theme"};
     if(!s)return UI_STATUS_OUT_OF_MEMORY;*out=s;status=acquire_profile(s);if(status!=UI_STATUS_OK)return status;
+    for(unsigned i=0;i<20;i++){
+        snprintf(s->series[0][i],12,"%c-%02u",'A'+i/5,i%5+1);
+        snprintf(s->series[1][i],12,"%c-%02u.1",'A'+i/5,i%5+1);
+    }
     status=prepare_language(s,context->host);if(status!=UI_STATUS_OK)return status;
     status=create(context,&scene,assistant);s->scene=scene;if(status!=UI_STATUS_OK)return status;s->scene->application_data=s;s->scene->adapt_rows=state_rows;status=schema_variant(s->scene);if(status!=UI_STATUS_OK)return status;
+    ui_component_t *panes[]={s->scene->table,s->scene->tree,s->scene->form,s->scene->dialog};
+    for(size_t i=0;i<sizeof(panes)/sizeof(panes[0]);++i){
+        status=ui_component_set_density(panes[i],UI_DENSITY_FOLLOW_HOST);
+        if(status!=UI_STATUS_OK)return status;
+    }
     {ui_dialog_layout_t layout={0};layout.size=sizeof(layout);layout.preferred_width=440;layout.min_width=240;layout.min_height=120;
         status=ui_component_set_dialog_layout(s->scene->dialog,&layout);if(status!=UI_STATUS_OK)return status;}
     {ui_theme_info_t theme={0};theme.size=sizeof(theme);status=ui_host_get_theme(context->host,&theme);if(status!=UI_STATUS_OK)return status;theme_changed(context->host,&theme,s);if(!s->theme_icon)return UI_STATUS_OUT_OF_MEMORY;}

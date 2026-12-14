@@ -42,7 +42,16 @@ static state_cell_t *state_cell(state_app_t *s,uint64_t id,const char *column)
 static const char *state_cell_text(state_app_t *s,uint64_t id,const char *column)
 {state_cell_t *c=state_cell(s,id,column);return c?c->text:!strcmp(column,"name")?"editable":!strcmp(column,"value")?"42":"wide cell";}
 static void state_rows(fixture_t *scene,ui_component_t *component,ui_row_t *rows,size_t count)
-{state_app_t *s=scene->application_data;if(component!=scene->table)return;for(size_t i=0;i<count;++i){ui_cell_t *cells=(ui_cell_t *)rows[i].cells;rows[i].content_version=s->revision;
+{
+ state_app_t *s=scene->application_data;
+ if(component==scene->tree){
+    for(size_t i=0;i<count;++i){
+        uint64_t id=rows[i].parent_id?rows[i].parent_id:rows[i].id;
+        if(id>=1&&id<=20)rows[i].title=s->series[rows[i].parent_id!=0][id-1];
+    }
+    return;
+ }
+ if(component!=scene->table)return;for(size_t i=0;i<count;++i){ui_cell_t *cells=(ui_cell_t *)rows[i].cells;rows[i].content_version=s->revision;
  for(size_t col=0;col<rows[i].cell_count;++col)cells[col].text=state_cell_text(s,rows[i].id,cells[col].column_id);}}
 static ui_status_t state_revision(void *data,unsigned resource,char out[128])
 {state_app_t *s=data;if(resource==0)snprintf(out,128,"doc-%llu",(unsigned long long)s->revision);
@@ -100,7 +109,7 @@ static void state_tick(void *data)
         is not proof that no change occurred. Leave it UNKNOWN, never retry. */
      s->capabilities.resources[resource].pending.effect_override=status==UI_STATUS_OK?(s->io_changed?UI_CAP2_EFFECT_APPLIED:UI_CAP2_EFFECT_NONE):(kind==1||kind==3)?UI_CAP2_EFFECT_UNKNOWN:s->io_changed?UI_CAP2_EFFECT_APPLIED:UI_CAP2_EFFECT_NONE;
      if(r&&status==UI_STATUS_OK)status=state_describe(s,resource,d,r);p2_finish(&s->capabilities,resource,status,d);yyjson_mut_doc_free(d);}
-   report(s,kind==1?"saved":"loaded",status);}
+   report(s,kind==1?"saved":"loaded",status,kind==4?s->language_load:UI_STATUS_OK);}
  if(s->capabilities.closing&&!s->close_posted&&!s->io&&(!s->scene->worker||WaitForSingleObject(s->scene->worker,0)==WAIT_OBJECT_0)){
    if(ui_workspace_post_close_complete(s->scene->context.workspace,s->scene->context.instance_id,UI_APP_CLOSE_ALLOW)==UI_STATUS_OK)s->close_posted=1;}
 }

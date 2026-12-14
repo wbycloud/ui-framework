@@ -176,6 +176,42 @@ static int transparent_button(ui_web_view_t *view,int dpi)
  free(p.pixels);return ok;
 }
 
+static int action_icons(ui_web_view_t *v,int dpi,int dark)
+{
+ char html[1024];
+ sprintf_s(html,sizeof(html),
+  "<style>button{position:absolute;top:0;left:0;width:92px;height:32px;padding:0 4px 0 26px;"
+  "border:0;color:%s;background:%s}</style>"
+  "<button class='ui-attach' id='a' onclick='document.getElementById(\"a\").textContent=\"OK\"'>File</button>"
+  "<button class='ui-arrow-up' style='top:32px'>Send</button>"
+  "<button class='ui-stop' style='top:64px'>Stop</button>"
+  "<button class='ui-copy' style='top:96px'>Copy</button>",
+  dark?"#fff":"#000",dark?"#000":"#fff");
+ if(ui_web_view_resize(v,92,128,dpi)||ui_web_view_load_html(v,html))return 0;
+ ui_pixel_buffer_t p={0};p.size=sizeof(p);
+ if(ui_web_view_capture_rgba(v,92,128,dpi,&p))return 0;
+ p.capacity=p.stride*p.height;p.pixels=malloc(p.capacity);if(!p.pixels)return 0;
+ int ok=ui_web_view_capture_rgba(v,92,128,dpi,&p)==UI_STATUS_OK;
+ for(int i=0;ok&&i<4;++i){
+  unsigned solid=0,edge=0;
+  for(int y=MulDiv(i*32+8,dpi,96);y<MulDiv(i*32+24,dpi,96);++y)
+   for(int x=MulDiv(5,dpi,96);x<MulDiv(21,dpi,96);++x){
+    unsigned c=p.pixels[y*p.stride+x*4];if(!dark)c=255-c;
+    if(c>=200)++solid;else if(c>10)++edge;
+   }
+  printf("Action icon %d dpi=%d dark=%d solid=%u edge=%u\n",i,dpi,dark,solid,edge);
+  ok=solid>=5&&edge>=5&&sample_rgb(&p,23,i*32+16,dpi)==(dark?0u:0xffffffu);
+ }
+ free(p.pixels);
+ ui_input_event_t click={0};click.size=sizeof(click);click.x=13;click.y=16;click.pointer_button=1;
+ click.kind=UI_INPUT_POINTER_DOWN;if(ui_web_view_dispatch_input(v,&click))return 0;
+ click.kind=UI_INPUT_POINTER_UP;if(ui_web_view_dispatch_input(v,&click))return 0;
+ ui_element_presentation_t a={0};a.size=sizeof(a);
+ if(ui_web_view_get_presentation(v,"a",&a))return 0;
+ printf("Action click dpi=%d dark=%d text=%s pixels=%d\n",dpi,dark,a.text_utf8,ok);
+ return ok&&!strcmp(a.text_utf8,"OK");
+}
+
 int main(void)
 {
  ui_host_config_t hc={0};ui_light_web_config_t bc={0};ui_pixel_buffer_t p={0};unsigned count=0;int left=20,right=-1;
@@ -204,6 +240,8 @@ int main(void)
   ok=ok&&previous_ok;
  }
  ok=changed_text_widths(v)&&ok;
+ const int scales[]={96,120,144,192};
+ for(size_t i=0;i<4;++i)for(int dark=0;dark<=1;++dark)ok=action_icons(v,scales[i],dark)&&ok;
  for(int dpi=96;dpi<=144;dpi+=48)for(int dark=0;dark<=1;++dark)
   for(int chevron=0;chevron<=1;++chevron)ok=form_icon_controls(v,dpi,dark,chevron)&&ok;
  for(int dpi=96;dpi<=144;dpi+=48)ok=transparent_button(v,dpi)&&ok;

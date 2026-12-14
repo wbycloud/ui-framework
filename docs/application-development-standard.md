@@ -6,6 +6,8 @@
 
 ## 0. 阅读入口与版本约定
 
+从 [main 的接入步骤](app-quickstart.md)开始，先编译 Web Counter 或仓库外模块。命名视图、[控件间距](visual-design.md#控件间距)和[选区修改](assistant-selected-text.md)是 API 10 内追加的可选能力。依赖这些能力时同步升级公共头、导入库、运行库、打包器和正式宿主。
+
 当前API10包括v1只读能力、C2人工UI绑定、P4受控编辑/撤销、P5有限计划及通用应用助手。应用从[接入指南](xuanshu-general-assistant-integration.md)和[能力合同当前索引](application-capability-contract.md#当前公共接口索引)选择需要的独立头。普通APP复用正式宿主现有Service/Provider/确认/存储，应用提供真实数据和业务执行。[迁移](migration-v0.9-to-v0.10.md)、[构建与匹配材料](build-and-validation.md)、[最小公共示例](../examples/general_assistant/README.md)构成当前开发入口。首批只读历史范围在迁移指南按日期保留。
 
 [0.3 → 0.4 迁移指南](migration-v0.3-to-v0.4.md)说明API4历史菜单及离屏接口；[0.4→0.5](migration-v0.4-to-v0.5.md)说明API5历史增补，[0.2 → 0.3 迁移指南](migration-v0.2-to-v0.3.md)保留通用组件和废弃输入开关的迁移要求；[CHANGELOG](../CHANGELOG.md)区分兼容、可选和必须迁移；[API5历史验收](validation/api5-validation.md)及[API9历史验收](validation/instance-language-validation.md)记录构建、自动化与真实宿主证据。API4 包不能加载到只支持 API1/2/3 的运行库，清单与 DLL 声明必须相同。

@@ -106,6 +106,26 @@ int wmain(int argc,wchar_t **argv){
  if(h.app_window){
   ui_element_presentation_t toggle={0};toggle.size=sizeof(toggle);pump();
   CHECK(!h.ai&&!h.ai_database_path && ui_web_view_get_presentation(h.view,"assistant-toggle",&toggle)==UI_STATUS_OK&&!toggle.visible);
+  CHECK(!GetPropW(root,main_marker)&&!find_main());
+  SetEnvironmentVariableW(L"UI_AI_DB_PATH",NULL);
+  host_window_t main_host={0},another={0};HWND main_window=create_host(&main_host,GetModuleHandleW(NULL));
+  CHECK(main_window!=NULL);if(!main_window)return 1;
+  ShowWindow(main_window,SW_SHOWNOACTIVATE);ShowWindow(root,SW_SHOWNOACTIVATE);pump();
+  CHECK(find_main()==main_window&&GetPropW(main_window,main_marker));
+  HWND other=create_host(&another,GetModuleHandleW(NULL));
+  CHECK(other!=NULL);if(!other)return 1;
+  ShowWindow(other,SW_SHOWNOACTIVATE);pump();CHECK(!find_main());
+  PostMessageW(other,WM_CLOSE,0,0);DWORD begin=GetTickCount();
+  while(IsWindow(other)&&GetTickCount()-begin<5000){pump();MsgWaitForMultipleObjects(0,NULL,FALSE,1,QS_ALLINPUT);}
+  CHECK(!IsWindow(other)&&find_main()==main_window);
+  CHECK(click(h.view,"menu"));pump();
+  CHECK(h.popup_view&&ui_web_view_get_presentation(h.popup_view,"popup-label-0",&toggle)==UI_STATUS_OK&&
+        toggle.visible&&toggle.text_utf8&&(strstr(toggle.text_utf8,"主窗口")||strstr(toggle.text_utf8,"main window")));
+  if(h.popup_view)CHECK(click(h.popup_view,"popup-item-0"));pump();
+  CHECK(!h.popup_view&&!h.ai&&!h.ai_database_path&&!ui_workspace_count(main_host.workspace)&&!assistant_visible(&main_host));
+  PostMessageW(main_window,WM_CLOSE,0,0);begin=GetTickCount();
+  while(IsWindow(main_window)&&GetTickCount()-begin<5000){pump();MsgWaitForMultipleObjects(0,NULL,FALSE,1,QS_ALLINPUT);}
+  CHECK(!IsWindow(main_window)&&!find_main());
  }
  if(h.app_window||!wcscmp(argv[1],L"--named-views")){
   key_host=&h;ShowWindow(root,SW_SHOWNOACTIVATE);test_close_contract(&h,history,argv[3]);

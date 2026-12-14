@@ -65,19 +65,24 @@ static char *ai_model_diagnostic_json(host_window_t *s)
  const char *task=ai_model_task_snapshot(s,run,&source);
  json_buffer_t j={0};json_append(&j,"{\"model\":");json_append(&j,s->ai_model?s->ai_model:"null");json_append(&j,",\"selected_run_id\":");json_string(&j,s->ai_run);json_append(&j,",\"task_query_id\":");json_string(&j,s->ai_query_id);json_append(&j,",\"task_source\":");json_string(&j,source);json_append(&j,",\"task\":");json_append(&j,task?task:"null");json_format(&j,",\"display_valid\":%s,\"display_generation\":\"%llu\"",s->ai_display_valid?"true":"false",(unsigned long long)s->ai_display_generation);json_append(&j,",\"query_error\":");json_string(&j,s->ai_query_error);json_append(&j,",\"error\":");json_string(&j,s->ai_error);json_append(&j,",\"config_location\":");json_string(&j,s->ai_config_location);json_append(&j,"}");ui_ai_release(run);if(j.failed){free(j.text);return NULL;}return j.text;
 }
-static ui_status_t ai_model_copy_diagnostic(host_window_t *s)
+static ui_status_t ai_copy_text(host_window_t *s,const char *text)
 {
- json_buffer_t j={0};j.text=ai_model_diagnostic_json(s);if(!j.text)return UI_STATUS_OUT_OF_MEMORY;
- s->ai_copy_error=0;int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,j.text,-1,NULL,0);
- if(!n){s->ai_copy_error=GetLastError();free(j.text);fprintf(stderr,"UH-A clipboard UTF8 error=%lu\n",s->ai_copy_error);return UI_STATUS_PLATFORM_ERROR;}
+ s->ai_copy_error=0;int n=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text,-1,NULL,0);
+ if(!n){s->ai_copy_error=GetLastError();fprintf(stderr,"UH-A clipboard UTF8 error=%lu\n",s->ai_copy_error);return UI_STATUS_PLATFORM_ERROR;}
  HGLOBAL memory=GlobalAlloc(GMEM_MOVEABLE,(size_t)n*sizeof(wchar_t));wchar_t *p=memory?GlobalLock(memory):NULL;ui_status_t st=UI_STATUS_PLATFORM_ERROR;
  if(!p){s->ai_copy_error=GetLastError();goto done;}
- if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,j.text,-1,p,n)){s->ai_copy_error=GetLastError();GlobalUnlock(memory);goto done;}GlobalUnlock(memory);
+ if(!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text,-1,p,n)){s->ai_copy_error=GetLastError();GlobalUnlock(memory);goto done;}GlobalUnlock(memory);
  if(!OpenClipboard(s->hwnd)){s->ai_copy_error=GetLastError();goto done;}
  if(!EmptyClipboard()){s->ai_copy_error=GetLastError();CloseClipboard();goto done;}
  if(!SetClipboardData(CF_UNICODETEXT,memory)){s->ai_copy_error=GetLastError();CloseClipboard();goto done;}
  memory=NULL;st=UI_STATUS_OK;CloseClipboard();
- done:if(memory)GlobalFree(memory);free(j.text);if(st)fprintf(stderr,"UH-A clipboard Win32 error=%lu\n",s->ai_copy_error);return st;
+ done:if(memory)GlobalFree(memory);if(st)fprintf(stderr,"UH-A clipboard Win32 error=%lu\n",s->ai_copy_error);return st;
+}
+
+static ui_status_t ai_model_copy_diagnostic(host_window_t *s)
+{
+ char *diagnostic=ai_model_diagnostic_json(s);if(!diagnostic)return UI_STATUS_OUT_OF_MEMORY;
+ ui_status_t status=ai_copy_text(s,diagnostic);free(diagnostic);return status;
 }
 /* Host settings and state projection. Secret text never enters this bridge. */
 static void ai_model_panel_tick(host_window_t *s)

@@ -10,9 +10,19 @@ static void preference_cases(host_window_t *h,const wchar_t *package,const wchar
         if(test==0){if(!DeleteFileW(path))CHECK(GetLastError()==ERROR_FILE_NOT_FOUND);}
         else{HANDLE file=CreateFileW(path,GENERIC_WRITE,0,NULL,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);CHECK(file!=INVALID_HANDLE_VALUE);if(file!=INVALID_HANDLE_VALUE){CHECK(WriteFile(file,saved,(DWORD)count,&bytes,NULL)&&bytes==count);CloseHandle(file);}}
         open_path(h,package);pump(200);ui_app_instance_info_t info={0};CHECK(get_instance(h,ui_workspace_active(h->workspace),&info));if(!info.host)break;
+        ULONGLONG startup=GetTickCount64();const char *startup_status=ui_host_status_text(info.host);int initially_empty=!startup_status[0];
+        while(!startup_status[0]&&GetTickCount64()-startup<5000){pump(1);startup_status=ui_host_status_text(info.host);}
+        printf("PREFERENCE_LOAD %s initial_empty=%d elapsed_ms=%llu published=%d\n",names[test],initially_empty,
+               (unsigned long long)(GetTickCount64()-startup),startup_status[0]!=0);
+        CHECK(startup_status[0]!=0);
         const char *expected=test==8?"zh-CN":"en-US";language_is(info.host,expected);text_is(h,ui_component_find(info.host,"table"),ui_component_find(info.host,"form"),test==8);
         int width=0;CHECK(ui_component_get_column_width(ui_component_find(info.host,"table"),"name",&width)==UI_STATUS_OK&&width==200);
-        if(test>=1&&test<=7)CHECK(strstr(ui_host_status_text(info.host),"State rejected:")!=NULL);
+        if(test>=1&&test<=7){
+            ui_rect_t status_rect={0};const char *message=ui_host_status_text(info.host);
+            CHECK(strstr(message,"Language preference rejected:")!=NULL);
+            CHECK(ui_host_get_rect(info.host,UI_LAYOUT_REGION_STATUS_BAR,&status_rect)==UI_STATUS_OK&&status_rect.width>0&&status_rect.height>0);
+            printf("PREFERENCE_STATUS %s area=%dx%d text=%s\n",names[test],status_rect.width,status_rect.height,message);
+        }
         HANDLE file=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,NULL);
         if(test==0)CHECK(file==INVALID_HANDLE_VALUE&&GetLastError()==ERROR_FILE_NOT_FOUND);
         else{CHECK(file!=INVALID_HANDLE_VALUE);if(file!=INVALID_HANDLE_VALUE){CHECK(GetFileSizeEx(file,&length)&&length.QuadPart==(LONGLONG)count);CHECK(ReadFile(file,readback,17,&bytes,NULL)&&bytes==count&&!memcmp(readback,saved,count));CloseHandle(file);}}

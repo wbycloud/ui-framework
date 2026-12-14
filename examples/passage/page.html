@@ -1,0 +1,68 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+body,div,span,button{box-sizing:border-box;display:flex;font-family:"Microsoft YaHei UI",sans-serif}
+body,div{flex-direction:column}
+body{height:100%;margin:0;align-items:center;background:#f1f4f8;color:#243349;overflow-y:auto}
+.line{flex-direction:row;align-items:center;gap:8px}
+#tools,#content{width:100%;max-width:880px}
+#tools{padding:16px 28px;min-height:64px}
+#content{padding:0 20px}
+#spacer{flex:1}
+#paper{padding:40px 32px 44px;gap:20px;background:#ffffff;border-radius:14px}
+#section{font-size:13px;color:#466c9a;font-weight:600}
+#heading{font-size:30px;height:52px;font-weight:600;line-height:44px}
+#sub{font-size:13px;height:22px;color:#69788a}
+#bar{width:32px;height:3px;background:#7494ba;border-radius:2px}
+#foot{padding:16px 8px;gap:6px}
+.note{font-size:13px;min-height:20px;white-space:pre-wrap;color:#556880;line-height:22px}
+button{border:1px solid #d5dee8;background:#ffffff;color:#384a60;border-radius:8px;padding:4px 12px;height:32px;font-size:13px}
+button:hover{background:#e4edf8}
+button:active{background:#cfdeef}
+button:focus-visible{outline:1px solid #466c9a;outline-offset:-2px}
+.active{background:#466c9a;color:#ffffff;border-color:#466c9a}
+.active:hover{background:#385b86}
+.block{padding:16px;gap:8px;border-radius:10px}
+.copy{white-space:pre-wrap;font-size:17px;line-height:32px}
+.chosen{background:#edf4fc}
+.kind{font-size:12px;height:18px;color:#506f97;font-weight:600}
+.dark{background:#151b24;color:#dee6ee}
+.dark #paper,.dark button{background:#1e2732;color:#dee6ee;border-color:#405066}
+.dark .chosen{background:#253850}
+.dark .kind,.dark #section{color:#accbf2}
+.dark #sub,.dark .note{color:#aebdcc}
+.dark .active,.dark button:hover{background:#365579;color:#ffffff}
+.dark button:active{background:#40618a}
+</style></head>
+<body>
+<div id="tools" class="line">
+ <span class="note" id="position">选择段落</span><div id="spacer"></div>
+ <button id="first">第一段</button><button id="second">第二段</button>
+</div>
+<div id="content">
+ <div id="paper">
+  <div><span id="section">海岸笔记　/　01</span><span id="heading">潮水退去以后</span>
+  <span id="sub">初冬　·　东岸步道</span></div>
+  <div id="bar"></div>
+  <div class="block" id="block0"><span id="badge0" class="kind">第一段</span><span id="p0" class="copy"></span></div>
+  <div class="block" id="block1"><span id="badge1" class="kind">第二段</span><span id="p1" class="copy"></span></div>
+ </div>
+ <div id="foot"><span class="note" id="status"></span><span class="note">示例文档只保存在本次窗口中。</span></div>
+</div>
+<script>
+function node(id){return document.getElementById(id)}
+function choose(index){ui.postMessage({select:index})}
+node('first').addEventListener('click',function(){choose(0)})
+node('second').addEventListener('click',function(){choose(1)})
+ui.onmessage=function(s){
+ document.body.className=s.dark?'dark':''
+ for(var i=0;i<2;i++){
+  var chosen=s.selected===i
+  node('block'+i).className=chosen?'block chosen':'block'
+  node(i?'second':'first').className=chosen?'active':''
+  node('badge'+i).textContent=(i?'第二段':'第一段')+(chosen?'　·　已选中':'')
+  node('p'+i).textContent=s.paragraphs[i]
+ }
+ node('status').textContent='第 '+s.revision+' 版　·　玄枢只能读取或修改选中段落'
+}
+</script></body></html>

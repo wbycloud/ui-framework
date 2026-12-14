@@ -16,6 +16,7 @@ enum { AO_GOAL, AO_OBSERVE, AO_REVIEW, AO_NEXT, AO_APPLY, AO_VERIFY, AO_DONE, AO
 #define AO_FRAME 4u
 #define AO_VISUAL_FRAME 5u
 #define AO_FORMAT_RETRY_FRAME 6u
+#define AO_SELECTION_FRAME 7u
 #define AS_RESERVE_DRAFT_REVIEW 3
 #define AO_PLAN_BYTES 8192u
 #define AO_FACT_BYTES 32768u
@@ -34,7 +35,7 @@ typedef struct as_ticket {
 } as_ticket_t;
 
 typedef struct as_operation {
-    int phase,granted,check_readiness;
+    int phase,granted,check_readiness,selected_text,inspecting;
     unsigned limit,attempted,committed,verified;
     char plan[AO_PLAN_BYTES+1],facts[AO_FACT_BYTES+1],receipt_facts[AG_RESULT+1];
     char revision[128],next_revision[128],question[1025],readback[65];

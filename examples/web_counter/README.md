@@ -20,7 +20,7 @@ cmake --build build/counter --target framework_host web_counter_package
 ./build/counter/framework_host.exe ./build/counter/web_counter.uapp
 ```
 
-同包允许多实例，重复打开产生独立count。正式助手可按目录选择目标；本地保存和模型外发遵循独立确认。目录查询示例无需模型配置。[公共目录示例](../general_assistant/README.md)
+同包允许多实例，重复打开产生独立count。主宿主的[共享助手](../../docs/xuanshu-chat-turns.md)按当前实例和本轮范围工作。业务操作遵循独立的授权与回读要求。目录查询示例无需模型配置。[公共目录示例](../general_assistant/README.md)
 
 ## 生命周期与验证范围
 
