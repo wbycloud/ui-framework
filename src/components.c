@@ -540,11 +540,17 @@ ui_status_t ui_component_show_menu(ui_component_t *c,uint64_t id,const char *pat
     popup.anchor.kind=UI_MENU_ANCHOR_COMPONENT_ROW;popup.anchor.component=c;popup.anchor.row_id=id;
     return ui_host_show_menu(c->host,&popup);
 }
-static void json_cell(ui_json_t *json,const ui_cell_t *cell)
+static void json_cell(ui_json_t *json,const ui_cell_t *cell,int compact)
 {
     uj_add(json,"{\"column\":");uj_string(json,cell->column_id);uj_add(json,",\"text\":");uj_string(json,cell->text);
-    uj_add(json,",\"error\":");uj_string(json,cell->error);uj_fmt(json,",\"kind\":%d,\"flags\":%u,\"color\":%u,\"image\":\"%llu\"}",
-        cell->kind,cell->flags,cell->color_rgba,(unsigned long long)cell->image_id);
+    /* Only the built-in table omits unused attributes. Custom backends and form drafts get the full object. */
+    if(!compact||(cell->error&&*cell->error)){uj_add(json,",\"error\":");uj_string(json,cell->error);}
+    uj_fmt(json,",\"kind\":%d",cell->kind);
+    if(!compact||cell->flags)uj_fmt(json,",\"flags\":%u",cell->flags);
+    if(!compact||cell->kind==UI_VALUE_COLOR)uj_fmt(json,",\"color\":%u",cell->color_rgba);
+    if(!compact||cell->kind==UI_VALUE_IMAGE||cell->kind==UI_VALUE_STYLE)
+        uj_fmt(json,",\"image\":\"%llu\"",(unsigned long long)cell->image_id);
+    uj_add(json,"}");
 }
 static void json_row(ui_component_t *c,ui_json_t *json,const ui_row_t *r,int depth,size_t position)
 {
@@ -565,7 +571,7 @@ static void json_row(ui_component_t *c,ui_json_t *json,const ui_row_t *r,int dep
         if(cell.kind==UI_VALUE_IMAGE&&!cell.image_id)cell.image_id=image;
         if(cell.kind==UI_VALUE_STYLE){ui_status_t status=cell_preview(c,&cell);
             if(status!=UI_STATUS_OK)c->resource_status=status;else ((ui_cell_t *)&r->cells[j])->image_id=cell.image_id;}
-        json_cell(json,&cell);}
+        json_cell(json,&cell,c->backend_owned&&c->desc.kind==UI_COMPONENT_TABLE);}
     uj_add(json,"]}");
 }
 static uint64_t tree_extra(ui_component_t *c,component_page_t *p,int depth)
@@ -634,7 +640,7 @@ static void render_component(ui_component_t *c)
         uj_fmt(&json,",\"placement\":%d,\"controlWidth\":%d",c->field_geometry[i].placement,c->field_geometry[i].width);
         uj_fmt(&json,",\"height\":%d,\"kind\":%d,\"flags\":%u,\"value\":",c->field_geometry[i].height?c->field_geometry[i].height:98,f->kind,c->drafts[i].flags);
         if(f->kind==UI_VALUE_STYLE){ui_status_t status=cell_preview(c,&c->drafts[i]);if(status!=UI_STATUS_OK)c->resource_status=status;}
-        json_cell(&json,&c->drafts[i]);
+        json_cell(&json,&c->drafts[i],0);
         if(c->drafts[i].image_id)(void)ui_image_get_info(c->host,c->drafts[i].image_id,&image);
         uj_fmt(&json,",\"conflict\":%s",form_field_conflict(c,i)?"true":"false");
         uj_fmt(&json,",\"imageWidth\":%u,\"imageHeight\":%u,\"options\":[",image.width,image.height);

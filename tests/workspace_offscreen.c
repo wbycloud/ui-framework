@@ -39,6 +39,7 @@ int wmain(int argc,wchar_t **argv)
     CHECK(click(form,"field-name"));e.size=sizeof(e);e.kind=UI_INPUT_TEXT;e.text_utf8="headless 草稿";CHECK(ui_component_dispatch_input(form,&e)==UI_STATUS_OK);
     CHECK(ui_workspace_activate(w,second)==UI_STATUS_OK);CHECK(ui_workspace_activate(w,first)==UI_STATUS_OK);
     p.size=sizeof(p);CHECK(ui_component_get_presentation(form,"field-name",&p)==UI_STATUS_OK&&p.focused&&strstr(p.text_utf8,"草稿"));
+    CHECK(ui_component_get_presentation(table,"cell-9007199254741004-name",&p)==UI_STATUS_OK&&strstr(p.text_utf8,"4 / 1")!=NULL);
     tree=ui_component_find(a.host,"tree");CHECK(tree!=NULL);
     CHECK(ui_component_get_presentation(tree,"tree-label-1",&p)==UI_STATUS_OK&&p.visible);
     e.kind=UI_INPUT_POINTER_UP;e.pointer_button=2;e.x=p.clip.x+3;e.y=p.clip.y+3;

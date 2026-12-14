@@ -26,7 +26,7 @@ static void source(ui_component_t *c,const ui_component_query_t *q,void *user)
  if(n>128)n=128;if(q->first+n>100000)n=(size_t)(100000-q->first);
  ui_row_t *rows=calloc(n?n:1,sizeof(*rows));ui_cell_t *cells=calloc((n?n:1)*64,sizeof(*cells));CHECK(rows&&cells);if(!rows||!cells){free(rows);free(cells);return;}
  for(size_t i=0;i<n;++i){rows[i].size=sizeof(*rows);rows[i].id=9007199254741000ULL+q->first+i;rows[i].title="稳定行及完整中文内容";rows[i].content_version=1;rows[i].cells=cells+i*64;rows[i].cell_count=q->column_count;
- for(size_t j=0;j<q->column_count;++j){size_t k=q->first_column+j;ui_cell_t *v=&cells[i*64+j];v->size=sizeof(*v);v->column_id=column_ids[k];v->kind=k==1?UI_VALUE_BOOLEAN:UI_VALUE_TEXT;v->text=k==1?"true":"这是一个足够长的中文单元格内容，用于有界适配和完整查看";if(k==63)last_column=1;}}
+ for(size_t j=0;j<q->column_count;++j){size_t k=q->first_column+j;ui_cell_t *v=&cells[i*64+j];v->size=sizeof(*v);v->column_id=column_ids[k];v->kind=k==1?UI_VALUE_BOOLEAN:UI_VALUE_TEXT;v->text=k==1?"true":"这是一个足够长的中文单元格内容，用于有界适配和完整查看";if(k==1&&q->first+i==1)v->flags=UI_VALUE_DISABLED;if(k==63)last_column=1;}}
  b.size=sizeof(b);b.component_generation=q->component_generation;b.request_id=q->request_id;b.first=q->first;b.total_count=100000;b.rows=rows;b.row_count=n;CHECK(ui_component_submit(c,&b)==UI_STATUS_OK);free(cells);free(rows);
 }
 static void command(ui_host_t *h,uint64_t request,const char *id,const char *params,const char *origin,void *user)
@@ -55,6 +55,15 @@ int main(int argc,char **argv)
  CHECK(present(table,"scroll-v-track",&cell)==UI_STATUS_OK&&cell.visible);
  printf("header right=%d scrollbar left=%d\n",p.clip.x+p.clip.width,cell.clip.x);
  CHECK(p.clip.x+p.clip.width==cell.clip.x);
+ CHECK(present(table,"check-9007199254741000-col1",&p)==UI_STATUS_OK&&p.visible&&p.clip.width>=24);
+ CHECK(ui_component_set_column_width(table,"col1",24)==UI_STATUS_OK);
+ CHECK(present(table,"check-9007199254741000-col1",&p)==UI_STATUS_OK&&p.visible);
+ CHECK(present(table,"cell-9007199254741000-col1",&cell)==UI_STATUS_OK&&cell.visible);
+ printf("narrow check: button=%d+%d cell=%d+%d\n",p.rect.x,p.rect.width,cell.rect.x,cell.rect.width);
+ CHECK(cell.rect.width==24&&p.enabled&&p.rect.width==16&&p.clip.width==16);
+ CHECK(p.rect.x>=cell.rect.x+3&&p.rect.x+p.rect.width<=cell.rect.x+cell.rect.width-3);
+ CHECK(present(table,"check-9007199254741001-col1",&p)==UI_STATUS_OK&&p.visible&&!p.enabled&&p.clip.width==16);
+ CHECK(ui_component_set_column_width(table,"col1",32)==UI_STATUS_OK);
  CHECK(present(table,"check-9007199254741000-col1",&p)==UI_STATUS_OK&&p.visible&&p.clip.width>=24);
  {ui_input_event_t e={0};CHECK(click(table,"cell-9007199254741000-col0"));e.size=sizeof(e);e.kind=UI_INPUT_KEY_DOWN;e.key_code=VK_F1;input(table,&e);CHECK(present(table,"text-detail-value",&p)==UI_STATUS_OK&&p.visible&&p.clip.height>0&&strstr(p.text_utf8,"完整查看"));e.key_code=VK_ESCAPE;input(table,&e);CHECK(present(table,"cell-9007199254741000-col0",&p)==UI_STATUS_OK&&p.focused);}
  {ui_input_event_t e={0};CHECK(click(table,"cell-9007199254741000-col0"));e.size=sizeof(e);e.kind=UI_INPUT_KEY_DOWN;e.key_code=VK_F2;input(table,&e);e.key_code='A';e.modifiers=UI_INPUT_MODIFIER_CONTROL;input(table,&e);e.kind=UI_INPUT_TEXT;e.modifiers=0;e.text_utf8="retained width draft";input(table,&e);CHECK(ui_component_set_column_width(table,"col0",176)==UI_STATUS_OK);pump(60);CHECK(present(table,"edit-9007199254741000-col0",&p)==UI_STATUS_OK&&p.focused&&!strcmp(p.text_utf8,"retained width draft"));uint64_t selected[2];size_t count=0;CHECK(ui_component_get_selection(table,selected,2,&count)==UI_STATUS_OK&&count==1&&selected[0]==9007199254741000ULL);e.kind=UI_INPUT_KEY_DOWN;e.key_code=VK_ESCAPE;e.text_utf8=NULL;input(table,&e);CHECK(ui_component_set_column_width(table,"col0",160)==UI_STATUS_OK);}
